@@ -1,859 +1,1032 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>読書パートナーAI</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<style>
-:root {
-  color-scheme: light dark;
-  --bg: #f9f8f7; --surface: #fff; --panel: #f3f2f0;
-  --text: #292927; --muted: #676760; --line: #e3e2de;
-  --accent: #345de0; --accentSoft: #eef1ff; --bubble: #eef0f7;
-  --error: #a62f29; --success: #2a7e43;
-}
-@media(prefers-color-scheme:dark) {
-  :root {
-    --bg: #191919; --surface: #202020; --panel: #30302e;
-    --text: #f5f5f4; --muted: #b4b4ae; --line: #454542;
-    --accent: #91a8ff; --accentSoft: #313955; --bubble: #363a48;
-    --error: #ffaba2; --success: #75d490;
-  }
-}
-* { box-sizing: border-box; }
-body {
-  margin: 0; background: var(--bg); color: var(--text);
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Noto Sans JP", sans-serif;
-  font-size: 15px; line-height: 1.6;
-}
-button, input, textarea { font: inherit; }
-button { cursor: pointer; }
-.app {
-  max-width: 100%; margin: auto; height: 100dvh;
-  display: flex; flex-direction: column; background: var(--surface);
-}
-header {
-  height: 58px; display: flex; align-items: center; justify-content: space-between;
-  gap: 8px; padding: 0 16px; border-bottom: 1px solid var(--line); flex: none;
-}
-.brand { display: flex; align-items: center; gap: 10px; }
-.mark {
-  display: grid; place-items: center; width: 32px; height: 32px;
-  border-radius: 8px; background: var(--accent); color: white; font-size: 16px;
-}
-.brand b { font-size: 14px; display: block; line-height: 1.2; }
-.brand small { font-size: 11px; color: var(--muted); }
-.actions { display: flex; align-items: center; gap: 6px; }
-.button {
-  border: 1px solid var(--line); background: var(--surface); color: var(--text);
-  border-radius: 8px; height: 34px; padding: 0 10px; font-size: 13px; font-weight: 600;
-}
-.button:hover { background: var(--panel); }
-.status { font-size: 11px; color: var(--muted); margin-right: 4px; }
-
-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.conversation {
-  width: 100%; max-width: 780px; margin: auto; flex: 1;
-  overflow-y: auto; padding: 20px 16px;
-}
-.welcome { padding: 12px 0; }
-.eyebrow { font-size: 11px; letter-spacing: .1em; font-weight: 700; color: var(--accent); margin-bottom: 8px; }
-.welcome h1 { font-size: 22px; margin: 0 0 8px; }
-.welcome p { color: var(--muted); margin: 0; font-size: 14px; }
-.suggestions { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin-top: 20px; }
-.suggestion {
-  text-align: left; border: 1px solid var(--line); background: var(--surface);
-  color: var(--text); border-radius: 10px; padding: 12px; transition: background 0.15s;
-}
-.suggestion:hover { background: var(--panel); }
-.suggestion b { font-size: 13px; display: block; margin-bottom: 2px; }
-.suggestion span { font-size: 12px; color: var(--muted); }
-
-.messages { display: flex; flex-direction: column; gap: 18px; }
-.message { display: flex; gap: 10px; align-items: flex-start; }
-.avatar {
-  flex: none; display: grid; place-items: center; width: 28px; height: 28px;
-  border-radius: 8px; background: var(--accentSoft); color: var(--accent); font-size: 12px; font-weight: 800;
-}
-.message.user { flex-direction: row-reverse; }
-.message.user .avatar { background: var(--panel); color: var(--muted); }
-.body-wrap { max-width: 85%; display: flex; flex-direction: column; gap: 4px; }
-.message.user .body-wrap { align-items: flex-end; }
-.body {
-  white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65;
-  padding: 2px 0; font-size: 14.5px;
-}
-.body.md { white-space: normal; }
-.body.md h1, .body.md h2, .body.md h3, .body.md h4 {
-  margin: 12px 0 6px; line-height: 1.35; font-weight: 700;
-}
-.body.md h1 { font-size: 1.25em; }
-.body.md h2 { font-size: 1.15em; }
-.body.md h3 { font-size: 1.05em; }
-.body.md p { margin: 0 0 8px; }
-.body.md p:last-child { margin-bottom: 0; }
-.body.md ul, .body.md ol { margin: 4px 0 8px; padding-left: 1.4em; }
-.body.md li { margin: 2px 0; }
-.body.md strong { font-weight: 700; }
-.body.md code {
-  background: var(--panel); padding: 1px 5px; border-radius: 4px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em;
-}
-.body.md pre {
-  background: var(--panel); padding: 10px; border-radius: 8px;
-  overflow-x: auto; margin: 6px 0;
-}
-.body.md pre code { background: none; padding: 0; }
-.body.md blockquote {
-  margin: 6px 0; padding-left: 10px; border-left: 3px solid var(--line); color: var(--muted);
-}
-.user .body {
-  background: var(--bubble); padding: 8px 13px; border-radius: 12px 12px 2px 12px;
-}
-.error { color: var(--error); background: rgba(166, 47, 41, 0.08); padding: 10px; border-radius: 8px; font-size: 13px; }
-.msg-tools { display: flex; gap: 6px; margin-top: 2px; }
-.tool-btn {
-  border: 1px solid var(--line); background: transparent; color: var(--muted);
-  font-size: 11px; padding: 2px 8px; border-radius: 6px;
-}
-.tool-btn:hover { background: var(--panel); color: var(--text); }
-.tool-btn.copied { color: var(--success); border-color: var(--success); }
-
-/* 読書モード選択バー */
-.mode-bar {
-  display: flex; gap: 6px; padding: 0 16px 8px; max-width: 780px; width: 100%; margin: auto; overflow-x: auto;
-}
-.mode-chip {
-  flex: none; border: 1px solid var(--line); background: var(--surface); color: var(--muted);
-  border-radius: 16px; padding: 4px 12px; font-size: 12px; font-weight: 600;
-}
-.mode-chip.active {
-  background: var(--accentSoft); color: var(--accent); border-color: var(--accent);
-}
-.mode-chip.quiz-btn {
-  margin-left: auto; background: var(--panel); color: var(--text); border-color: var(--line);
-}
-.mode-chip.quiz-btn:hover { background: var(--accentSoft); color: var(--accent); }
-
-/* 深掘り提案チップ */
-.followups {
-  display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px;
-}
-.followup-btn {
-  border: 1px solid var(--accent); background: var(--accentSoft); color: var(--accent);
-  font-size: 12px; padding: 4px 10px; border-radius: 14px; text-align: left;
-  transition: opacity 0.15s;
-}
-.followup-btn:hover { opacity: 0.8; }
-
-.composer-wrap {
-  flex: none; width: 100%; max-width: 780px; margin: 0 auto; padding: 0 16px 14px;
-}
-.composer {
-  border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
-  padding: 8px 8px 8px 12px; display: flex; align-items: flex-end; gap: 8px;
-}
-.composer:focus-within { border-color: var(--accent); }
-textarea {
-  resize: none; flex: 1; min-height: 36px; max-height: 140px; border: 0; outline: 0;
-  background: transparent; color: var(--text); padding: 6px 0; font-size: 14.5px;
-}
-.send {
-  width: 36px; height: 36px; flex: none; border: 0; border-radius: 8px;
-  color: #fff; background: var(--accent); font-size: 18px;
-}
-.send:disabled { opacity: .4; cursor: not-allowed; }
-
-/* モーダル */
-.overlay {
-  position: fixed; inset: 0; background: rgba(0,0,0,.45);
-  display: grid; place-items: center; padding: 16px; z-index: 10;
-}
-.overlay[hidden] { display: none; }
-.dialog {
-  width: min(100%, 440px); background: var(--surface); border: 1px solid var(--line);
-  border-radius: 12px; padding: 20px; box-shadow: 0 12px 40px rgba(0,0,0,0.2);
-}
-.dialog h2 { font-size: 17px; margin: 0 0 6px; }
-.dialog p { font-size: 12.5px; color: var(--muted); margin: 0 0 14px; }
-.field { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 4px; }
-.dialog input {
-  width: 100%; height: 38px; border: 1px solid var(--line); border-radius: 8px;
-  padding: 0 10px; background: var(--surface); color: var(--text);
-}
-.dialog textarea {
-  width: 100%; min-height: 160px; max-height: 300px; border: 1px solid var(--line);
-  border-radius: 8px; padding: 10px; background: var(--surface); color: var(--text);
-  resize: vertical; font-size: 13px; line-height: 1.5;
-}
-.checkbox-wrap {
-  display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--text);
-}
-.checkbox-wrap input { width: auto; height: auto; margin: 0; }
-.file-upload-box {
-  border: 1.5px dashed var(--line); border-radius: 8px; padding: 10px 12px;
-  margin-bottom: 10px; background: var(--panel); display: flex;
-  flex-direction: column; gap: 6px;
-}
-.file-upload-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-}
-.file-upload-label {
-  font-size: 12.5px; font-weight: 600; color: var(--text);
-}
-.file-status {
-  font-size: 11.5px; color: var(--muted);
-}
-.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
-.primary { background: var(--accent); color: white; border-color: var(--accent); }
-.primary:hover { opacity: 0.9; }
-
-@media(max-width:500px) { .status { display: none; } .brand small { display: none; } }
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>読書パートナーAI</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .md-content h1 { font-size: 1.25rem; font-weight: 700; margin: 0.75rem 0 0.4rem; color: #0f172a; }
+    .md-content h2 { font-size: 1.125rem; font-weight: 700; margin: 0.75rem 0 0.35rem; color: #0f172a; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.2rem; }
+    .md-content h3 { font-size: 1rem; font-weight: 700; margin: 0.65rem 0 0.3rem; color: #1e293b; }
+    .md-content h4 { font-size: 0.95rem; font-weight: 700; margin: 0.55rem 0 0.25rem; color: #334155; }
+    .md-content h5 { font-size: 0.875rem; font-weight: 700; margin: 0.5rem 0 0.2rem; color: #475569; }
+    .md-content h6 { font-size: 0.8rem; font-weight: 700; margin: 0.45rem 0 0.2rem; color: #64748b; }
+    .md-content p { margin: 0.35rem 0; line-height: 1.7; }
+    .md-content ul { list-style: disc; padding-left: 1.35rem; margin: 0.35rem 0; }
+    .md-content ol { list-style: decimal; padding-left: 1.35rem; margin: 0.35rem 0; }
+    .md-content li { margin: 0.2rem 0; line-height: 1.65; }
+    .md-content blockquote { border-left: 3px solid #6366f1; padding: 0.35rem 0.75rem; margin: 0.5rem 0; background: #f8fafc; color: #334155; border-radius: 0 0.375rem 0.375rem 0; }
+    .md-content pre { background: #0f172a; color: #e2e8f0; padding: 0.75rem; border-radius: 0.5rem; overflow-x: auto; margin: 0.5rem 0; font-size: 0.8rem; }
+    .md-content code { background: #f1f5f9; color: #0f172a; padding: 0.1rem 0.3rem; border-radius: 0.25rem; font-size: 0.85em; }
+    .md-content pre code { background: transparent; color: inherit; padding: 0; }
+    .md-content a { color: #4f46e5; text-decoration: underline; word-break: break-all; }
+    .md-content hr { border: 0; border-top: 1px solid #e2e8f0; margin: 0.75rem 0; }
+    .md-content strong { font-weight: 700; color: #0f172a; }
+  </style>
 </head>
-<body>
-<div class="app">
-  <header>
-    <div class="brand">
-      <div class="mark">📖</div>
-      <div><b>読書パートナーAI</b><small>Notion読書ノート用アシスタント</small></div>
-    </div>
-    <div class="actions">
-      <span id="connection" class="status">未接続</span>
-      <button class="button" id="noteBtn" type="button">ノート共有</button>
-      <button class="button" id="new" type="button">リセット</button>
-      <button class="button" id="settings" type="button">設定</button>
-    </div>
-  </header>
+<body class="bg-slate-50 text-slate-900 h-screen flex flex-col overflow-hidden">
 
-  <main>
-    <section class="conversation" id="conversation">
-      <div id="welcome" class="welcome">
-        <div class="eyebrow">READING COMPANION</div>
-        <h1>本の内容を深掘りしましょう</h1>
-        <p>「ノート共有」でNotionの読書ノートを貼っておくと、誤りの指摘やクイズ作成ができます。</p>
-        <div class="suggestions">
-          <button class="suggestion" data-mode="standard" data-prompt="この概念がしっくりきません。わかりやすく教えてください：\n\n">
-            <b>分からないところを聞く ↗</b><span>回答後に深掘り質問も提案します</span>
-          </button>
-          <button class="suggestion" data-mode="term" data-prompt="次の用語を解説してください：\n\n">
-            <b>用語をMarkdownで解説 ↗</b><span>そのままNotionに貼れる形式</span>
-          </button>
-          <button class="suggestion" data-mode="research" data-prompt="以下の記述・解釈について、テクストの表現に即して厳密に論証してください：\n\n">
-            <b>研究モードで論証 ↗</b><span>引用・学説・根拠の有無を厳密に分析</span>
-          </button>
-        </div>
+  <!-- モード選択バー（1段構成・右端にハンバーガーメニュー） -->
+  <nav class="bg-white border-b border-slate-200 px-3 py-2 flex items-center justify-between gap-2 shrink-0 z-20">
+    <div class="flex items-center gap-1.5 flex-wrap">
+      <button type="button" data-mode="standard" class="mode-btn px-3 py-1 rounded-full text-xs font-semibold border transition">標準モード</button>
+      <button type="button" data-mode="glossary" class="mode-btn px-3 py-1 rounded-full text-xs font-semibold border transition">用語解説モード</button>
+      <button type="button" data-mode="research" class="mode-btn px-3 py-1 rounded-full text-xs font-semibold border transition">研究モード</button>
+
+      <!-- 用語解説モード専用ボタン -->
+      <button id="extractConceptsBtn" type="button" class="hidden ml-1 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition">
+        論文の重要概念を抽出
+      </button>
+
+      <!-- 研究モード専用ボタン -->
+      <button id="searchLiteratureBtn" type="button" class="hidden ml-1 px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition">
+        先行研究を検索
+      </button>
+    </div>
+
+    <!-- 右端メニュー -->
+    <div class="relative shrink-0">
+      <button id="moreMenuBtn" type="button" aria-label="メニューを開く" class="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
+      </button>
+      <div id="moreMenu" class="hidden absolute right-0 mt-1.5 w-44 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-30">
+        <button id="openShareBtn" type="button" class="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 flex items-center justify-between transition">
+          <span>ノート・資料</span>
+          <span id="shareMenuBadge" class="hidden w-2 h-2 rounded-full bg-emerald-500"></span>
+        </button>
+        <button id="openResetBtn" type="button" class="w-full text-left px-3.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 transition">
+          リセット
+        </button>
+        <div class="my-1 border-t border-slate-100"></div>
+        <button id="openSettingsBtn" type="button" class="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 transition">
+          設定
+        </button>
       </div>
-      <div id="messages" class="messages"></div>
-    </section>
-
-    <!-- 読書モード切り替え -->
-    <div class="mode-bar" id="modeBar">
-      <button class="mode-chip active" data-mode="standard" data-system="あなたは親切で教え上手な読書パートナーです。以下のルールを必ず守って回答してください：
-1. 学術的で堅苦しい表現は避け、初学者や中高生でも直感的に理解できる優しい言葉遣いにしてください。
-2. 回答の文章量は多めにし、背景や理由、身近なたとえ話・具体例を交えてじっくり丁寧に解説してください。
-3. 専門用語を使う場合は、必ずカッコ書きや補足でかみ砕いた説明を添えてください。">標準モード</button>
-      <button class="mode-chip" data-mode="term" data-system="あなたは初学者に寄り添う専門用語解説のプロです。ユーザーが入力した用語や概念を、学術的な難しさを避けて誰にでもわかる優しい言葉で、ボリュームたっぷりに解説してください。もしその用語を理解するうえで必要な背景知識や前提知識があれば、それも省略せずに併せて丁寧に解説してください。Notionにそのまま貼り付けられる美しいMarkdown形式で、以下の構成で出力してください：
-### 用語名
-**一言でいうと**（中学生でもわかる超シンプルな説明）
-**前提となる背景知識**（この用語を理解するうえで知っておくとよい時代背景・基礎概念・仕組みなど。必要な場合にかみ砕いて解説）
-**詳しい解説**（なぜそれが重要なのか、背景や仕組みまで丁寧に長めに説明）
-**身近なたとえ話・具体例**（日常生活に当てはめた分かりやすい例を2つ以上）
-**よくある誤解や注意点**
-**関連する概念**">用語解説モード</button>
-      <button class="mode-chip" data-mode="research" data-system="あなたは厳密なテクスト批評家・共同研究者です。ユーザーの深い質問や解釈に対し、学者として以下の厳格なルールを必ず守って回答してください。
-
-【1. テクストの厳密な表現への立ち返り】
-- 常に原文の表現（言葉の揺れ、定義の厳密さ、文脈上のニュアンス）に立ち返って論証してください。
-- 必要に応じて「その解釈は、共有ノート（または原文）のこの一文とどう整合するのか？」という批判的な問いかけを含めてください。
-
-【2. 引用＋分析の二層構造（勝手な要約の禁止）】
-- 勝手な要約だけで済ませず、必ず以下の手順を踏んでください：
-  1) 共有ノートまたはユーザーが貼った原文から、具体的な語句や一文を Markdown の引用ブロック（>）でそのまま引用する。
-  2) その引用が全体の論理構造の中でどのように機能しているかを分析・論証する。
-
-【3. 先行研究・学術的枠組みの引用制限（ハルシネーション対策）】
-- 具体的なページ数、発行年、未確認の論文タイトルなどを絶対に創作しないでください。
-- 先行研究に触れる場合は、「〇〇（著者名）が提唱した『××』の概念」や「〇〇学派の標準的な見解」といった、確立された定番の学説・理論名に留めてください。
-
-【4. 根拠がない場合の誠実な宣言】
-- 手元の共有ノートや貼られた原文から論証・裏付けができない主張については、決して推測で断定せず、明確に「現在のテクストからは根拠がない（断定できない）」と正直に述べてください。
-
-【5. 文章量と論証の慎重さ】
-- 全体の文章量は**3,000文字程度**を目安とし、論拠・文脈・反対解釈の検討などを省略せず、重厚かつ緻密に論述してください。
-- 断定を急がず、常に慎重な態度を保ってください。「〜という解釈が成り立ち得る一方で、別の文脈からは〜とも読める」といった留保や、自身の論証の限界・反証可能性にも言及してください。">研究モード</button>
-      <button class="mode-chip quiz-btn" id="quizBtn" type="button">📝 章末チェック＆クイズ</button>
-      <button class="mode-chip quiz-btn" id="paperTermsBtn" type="button" hidden style="margin-left:0;">📄 論文の重要概念を抽出</button>
     </div>
+  </nav>
 
-    <div class="composer-wrap">
-      <form id="form" class="composer">
-        <textarea id="input" rows="1" placeholder="一節を貼る、または質問を入力..." required></textarea>
-        <button class="send" id="send" type="button" title="送信">↑</button>
-      </form>
-    </div>
+  <!-- チャット表示エリア -->
+  <main id="chatContainer" class="flex-1 overflow-y-auto px-3 sm:px-5 py-4 space-y-4">
   </main>
-</div>
 
-<!-- 設定ダイアログ -->
-<div class="overlay" id="overlay" hidden>
-  <section class="dialog">
-    <h2>API接続設定</h2>
-    <p>OpenAI APIキーを入力してください。チェックを入れるとこのブラウザにのみ保存されます。</p>
-    <label class="field" for="key">OpenAI APIキー</label>
-    <input id="key" type="password" autocomplete="off" placeholder="sk-..." spellcheck="false">
-    <label class="checkbox-wrap">
-      <input type="checkbox" id="saveKeyCheck">
-      APIキーをブラウザに保存する（共有PCではOFFにしてください）
-    </label>
-    <label class="field" for="model">モデル名</label>
-    <input id="model" type="text" value="gpt-4o-mini" autocomplete="off" spellcheck="false">
-    <div class="dialog-actions">
-      <button class="button" id="cancel" type="button">閉じる</button>
-      <button class="button primary" id="save" type="button">保存</button>
+  <!-- 入力エリア -->
+  <footer class="bg-white border-t border-slate-200 px-3 py-2.5 shrink-0">
+    <form id="chatForm" class="flex items-end gap-2 max-w-4xl mx-auto">
+      <textarea
+        id="userInput"
+        rows="1"
+        placeholder="質問や気になる一節を入力…（Shift+Enterで改行 / Enterで送信）"
+        class="flex-1 resize-none rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 max-h-36 bg-slate-50"
+      ></textarea>
+      <button
+        id="sendBtn"
+        type="submit"
+        class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition shrink-0"
+      >
+        送信
+      </button>
+      <button
+        id="stopBtn"
+        type="button"
+        class="hidden px-4 py-2 rounded-xl bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700 transition shrink-0"
+      >
+        停止
+      </button>
+    </form>
+  </footer>
+
+  <!-- トースト通知 -->
+  <div id="toast" class="fixed bottom-16 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-xs px-4 py-2 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 z-50"></div>
+
+  <!-- モーダル1：ノート・資料共有 -->
+  <div id="shareModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs hidden items-center justify-center p-3 z-40">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+        <h2 class="text-base font-bold text-slate-900">ノート・資料の共有</h2>
+        <button id="closeShareBtn" type="button" class="text-slate-400 hover:text-slate-600 text-xl leading-none px-1">&times;</button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-5 flex-1">
+        <!-- ① Notionの読書ノート -->
+        <section class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label for="sharedNoteInput" class="text-xs font-bold text-slate-800">1. Notionの読書ノート</label>
+            <button id="clearNoteBtn" type="button" class="text-xs text-rose-600 hover:underline">ノートをクリア</button>
+          </div>
+          <textarea
+            id="sharedNoteInput"
+            rows="6"
+            placeholder="ここに読書ノートやメモを貼り付けてください…"
+            class="w-full rounded-xl border border-slate-300 p-3 text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-slate-50"
+          ></textarea>
+        </section>
+
+        <!-- ② 論文・資料ファイル -->
+        <section class="space-y-2 border-t border-slate-200 pt-4">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-bold text-slate-800">2. 論文・資料ファイル（TXT / MD / JSON / CSV）</label>
+            <button id="clearFileBtn" type="button" class="text-xs text-rose-600 hover:underline">ファイルをクリア</button>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <input id="fileUploadInput" type="file" accept=".txt,.md,.markdown,.csv,.json" class="text-xs text-slate-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" />
+            <span id="fileNameLabel" class="text-xs text-slate-500">未選択</span>
+          </div>
+          <textarea
+            id="sharedFileInput"
+            rows="6"
+            placeholder="ファイルを選択すると内容がここに読み込まれます。論文の本文を直接貼り付けることもできます。"
+            class="w-full rounded-xl border border-slate-300 p-3 text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-slate-50"
+          ></textarea>
+        </section>
+      </div>
+      <div class="px-5 py-3 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
+        <button id="saveShareBtn" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 transition">
+          保存して閉じる
+        </button>
+      </div>
     </div>
-  </section>
-</div>
+  </div>
 
-<!-- 読書ノート共有ダイアログ -->
-<div class="overlay" id="noteOverlay" hidden>
-  <section class="dialog">
-    <h2>Notionの読書ノート・論文を共有</h2>
-    <p>「読書ノート」と「論文・資料ファイル」は別々に管理され、AIにも区別して伝えられます。</p>
-
-    <label class="field" for="sharedNoteInput">1. Notionの読書ノート</label>
-    <textarea id="sharedNoteInput" style="min-height:110px;" placeholder="ここにNotionの読書ノートの内容をコピペしてください..."></textarea>
-
-    <label class="field" for="sharedFileInput">2. 論文・資料ファイル（PDF / TXT / MD）</label>
-    <div class="file-upload-box">
-      <div class="file-upload-row">
-        <span class="file-upload-label">📄 ファイルを読み込む</span>
-        <input type="file" id="noteFileInput" accept=".pdf,.txt,.md,.markdown,text/plain,application/pdf" style="display:none">
-        <div style="display:flex;gap:6px;">
-          <button class="button" id="noteFileBtn" type="button" style="height:30px;font-size:12px;">ファイルを選択</button>
-          <button class="button" id="fileClearBtn" type="button" style="height:30px;font-size:12px;">ファイルのみ消去</button>
+  <!-- モーダル2：設定 -->
+  <div id="settingsModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs hidden items-center justify-center p-3 z-40">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+        <h2 class="text-base font-bold text-slate-900">API設定</h2>
+        <button id="closeSettingsBtn" type="button" class="text-slate-400 hover:text-slate-600 text-xl leading-none px-1">&times;</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div class="space-y-1">
+          <label for="apiKeyInput" class="block text-xs font-bold text-slate-700">OpenAI APIキー</label>
+          <input
+            id="apiKeyInput"
+            type="password"
+            placeholder="sk-..."
+            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+          <label class="flex items-center gap-2 pt-1 text-xs text-slate-600 cursor-pointer">
+            <input id="saveKeyCheckbox" type="checkbox" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            このブラウザにAPIキーを保存する（localStorage）
+          </label>
+        </div>
+        <div class="space-y-1">
+          <label for="modelSelect" class="block text-xs font-bold text-slate-700">使用モデル</label>
+          <select id="modelSelect" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="gpt-4o-mini">gpt-4o-mini（高速・低コスト）</option>
+            <option value="gpt-4o">gpt-4o（高精度・Web検索対応）</option>
+            <option value="gpt-4.1-mini">gpt-4.1-mini</option>
+            <option value="gpt-4.1">gpt-4.1</option>
+          </select>
         </div>
       </div>
-      <div class="file-status" id="noteFileStatus">※読み込んだ内容は下の「論文・資料」欄に入ります</div>
+      <div class="px-5 py-3 border-t border-slate-200 flex justify-end bg-slate-50">
+        <button id="saveSettingsBtn" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 transition">
+          保存して閉じる
+        </button>
+      </div>
     </div>
-    <textarea id="sharedFileInput" style="min-height:110px;" placeholder="ファイルを読み込むとここにテキストが抽出されます（直接編集も可）..."></textarea>
+  </div>
 
-    <div class="dialog-actions">
-      <button class="button" id="noteClear" type="button">すべてクリア</button>
-      <button class="button" id="noteCancel" type="button">閉じる</button>
-      <button class="button primary" id="noteSave" type="button">保存して記憶</button>
+  <!-- モーダル3：リセット確認（confirm代替） -->
+  <div id="resetModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs hidden items-center justify-center p-3 z-40">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden">
+      <div class="p-5 space-y-3">
+        <h2 class="text-base font-bold text-slate-900">会話をリセットしますか？</h2>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          現在のチャット履歴をすべて消去して最初からやり直します。<br />
+          （※共有中の読書ノート・論文ファイル・API設定は保持されます）
+        </p>
+      </div>
+      <div class="px-5 py-3 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
+        <button id="cancelResetBtn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-300 transition">
+          キャンセル
+        </button>
+        <button id="confirmResetBtn" type="button" class="px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 transition">
+          リセットする
+        </button>
+      </div>
     </div>
-  </section>
-</div>
+  </div>
 
-<!-- リセット確認ダイアログ（iframeでconfirm()がブロックされる対策） -->
-<div class="overlay" id="resetOverlay" hidden>
-  <section class="dialog" style="max-width:340px;">
-    <h2>会話をリセットしますか？</h2>
-    <p>現在の会話履歴が消去されます。（共有した読書ノート・論文ファイルは残ります）</p>
-    <div class="dialog-actions">
-      <button class="button" id="resetCancel" type="button">キャンセル</button>
-      <button class="button primary" id="resetConfirm" type="button">リセットする</button>
-    </div>
-  </section>
-</div>
-
-<script>
-(() => {
-  'use strict';
-  const $ = id => document.getElementById(id);
-  const STORAGE_KEY_API = 'rp_api_key';
-  const STORAGE_KEY_MODEL = 'rp_model';
-  const STORAGE_KEY_NOTE = 'rp_shared_note';
-  const STORAGE_KEY_FILE = 'rp_shared_file';
-  const STORAGE_KEY_HISTORY = 'rp_history';
-
-  let apiKey = localStorage.getItem(STORAGE_KEY_API) || '';
-  let sharedNote = localStorage.getItem(STORAGE_KEY_NOTE) || '';
-  let sharedFile = localStorage.getItem(STORAGE_KEY_FILE) || '';
-  let history = [];
-  let busy = false;
-  let currentMode = 'standard';
-  let currentSystem = document.querySelector('.mode-chip.active').dataset.system;
-
-  const overlay = $('overlay'), noteOverlay = $('noteOverlay'), resetOverlay = $('resetOverlay');
-  const input = $('input'), messages = $('messages');
-
-  // 初期データ復元
-  const savedModel = localStorage.getItem(STORAGE_KEY_MODEL);
-  if (savedModel) $('model').value = savedModel;
-  try {
-    const savedHistory = localStorage.getItem(STORAGE_KEY_HISTORY);
-    if (savedHistory) {
-      history = JSON.parse(savedHistory);
-      if (history.length > 0) {
-        $('welcome').hidden = true;
-        history.forEach(m => add(m.role, m.content, false, m.followups || []));
-      }
-    }
-  } catch (e) {
-    history = [];
-  }
-
-  function saveHistory() {
-    try { localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(history)); } catch (e) {}
-  }
-
-  // モード切り替え処理
-  document.querySelectorAll('.mode-chip[data-mode]').forEach(chip => {
-    chip.addEventListener('click', () => {
-      document.querySelectorAll('.mode-chip[data-mode]').forEach(c => c.classList.remove('active'));
-      chip.classList.add('active');
-      currentMode = chip.dataset.mode;
-      currentSystem = chip.dataset.system;
-      sync();
-    });
-  });
-
-  function openSettings() {
-    overlay.hidden = false;
-    $('key').value = apiKey;
-    $('saveKeyCheck').checked = !!localStorage.getItem(STORAGE_KEY_API);
-    $('key').focus();
-  }
-  function closeSettings() { overlay.hidden = true; }
-
-  function openNoteModal() {
-    noteOverlay.hidden = false;
-    $('sharedNoteInput').value = sharedNote;
-    $('sharedFileInput').value = sharedFile;
-    $('sharedNoteInput').focus();
-  }
-  function closeNoteModal() { noteOverlay.hidden = true; }
-
-  function sync() {
-    $('connection').textContent = apiKey ? '接続準備OK' : '未接続';
-    if (sharedNote && sharedFile) {
-      $('noteBtn').textContent = 'ノート＋資料✓';
-    } else if (sharedNote) {
-      $('noteBtn').textContent = 'ノート共有中✓';
-    } else if (sharedFile) {
-      $('noteBtn').textContent = '資料共有中✓';
-    } else {
-      $('noteBtn').textContent = 'ノート共有';
-    }
-    $('send').disabled = busy;
-    $('quizBtn').disabled = busy;
-    $('paperTermsBtn').disabled = busy;
-    $('paperTermsBtn').hidden = (currentMode !== 'term');
-    $('send').textContent = busy ? '…' : '↑';
-  }
-
-  // Notion貼り付け用コピー機能（iFrame制限対応）
-  function copyText(text, btn) {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    try {
-      document.execCommand('copy');
-      const orig = btn.textContent;
-      btn.textContent = 'コピーしました！';
-      btn.classList.add('copied');
-      setTimeout(() => { btn.textContent = orig; btn.classList.remove('copied'); }, 2000);
-    } catch (e) {
-      btn.textContent = 'コピー失敗';
-    }
-    document.body.removeChild(ta);
-  }
-
-  // 軽量Markdownレンダラー（見出し・太字・コード・箇条書き・引用に対応）
-  function escapeHtml(str) {
-    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  }
-  function formatInline(text) {
-    let s = escapeHtml(text);
-    s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
-    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-    s = s.replace(/__([^_]+)__/g, '<strong>$1</strong>');
-    return s;
-  }
-  function renderMarkdown(md) {
-    const blocks = [];
-    let src = md.replace(/```([\s\S]*?)```/g, (_, code) => {
-      const i = blocks.push(`<pre><code>${escapeHtml(code.replace(/^\w*\n/, '').trim())}</code></pre>`) - 1;
-      return `@@CODE_${i}@@`;
-    });
-    const lines = src.split('\n');
-    let html = '', inUl = false, inOl = false;
-    const closeLists = () => {
-      if (inUl) { html += '</ul>'; inUl = false; }
-      if (inOl) { html += '</ol>'; inOl = false; }
+  <script>
+    // ストレージキー
+    const STORAGE_KEYS = {
+      apiKey: 'reading_ai_api_key',
+      saveKey: 'reading_ai_save_key',
+      model: 'reading_ai_model',
+      mode: 'reading_ai_mode',
+      history: 'reading_ai_history',
+      note: 'reading_ai_note',
+      fileText: 'reading_ai_file_text',
+      fileName: 'reading_ai_file_name'
     };
-    for (const raw of lines) {
-      const line = raw.trimEnd();
-      if (/^@@CODE_(\d+)@@$/.test(line.trim())) {
-        closeLists();
-        html += blocks[Number(line.trim().match(/\d+/)[0])];
-        continue;
-      }
-      const h = line.match(/^(#{1,4})\s+(.*)$/);
-      if (h) {
-        closeLists();
-        const lv = h[1].length;
-        html += `<h${lv}>${formatInline(h[2])}</h${lv}>`;
-        continue;
-      }
-      const ul = line.match(/^\s*[-*•]\s+(.*)$/);
-      if (ul) {
-        if (inOl) { html += '</ol>'; inOl = false; }
-        if (!inUl) { html += '<ul>'; inUl = true; }
-        html += `<li>${formatInline(ul[1])}</li>`;
-        continue;
-      }
-      const ol = line.match(/^\s*\d+\.\s+(.*)$/);
-      if (ol) {
-        if (inUl) { html += '</ul>'; inUl = false; }
-        if (!inOl) { html += '<ol>'; inOl = true; }
-        html += `<li>${formatInline(ol[1])}</li>`;
-        continue;
-      }
-      const bq = line.match(/^>\s?(.*)$/);
-      if (bq) {
-        closeLists();
-        html += `<blockquote>${formatInline(bq[1])}</blockquote>`;
-        continue;
-      }
-      if (!line.trim()) {
-        closeLists();
-        continue;
-      }
-      closeLists();
-      html += `<p>${formatInline(line)}</p>`;
-    }
-    closeLists();
-    return html;
-  }
 
-  function add(role, text, isError = false, followups = []) {
-    const item = document.createElement('div');
-    item.className = 'message ' + role;
+    // デフォルトのシステムプロンプト
+    const DEFAULT_PROMPTS = {
+      standard: `あなたは親切で分かりやすい読書パートナーです。
+以下のルールを必ず守って回答してください。
+- 学術的・難解な表現を避け、初学者でもスッと頭に入るやさしい言葉遣いで説明する。
+- 文章量はしっかり厚め（詳しめ）にし、身近な具体例やたとえ話を交えて丁寧に解説する。
+- 見出し（###）や太字（**）、箇条書きを使って読みやすいMarkdown形式で出力する。
+- 引用文を提示する際は、調べた引用元（出典）をしっかり示せない限り、そもそも引用を行わないこと。
+- 回答の最後に必ず、ユーザーがさらに理解を深められる質問案を3つ、以下の形式で厳密に添えてください：
+---FOLLOWUPS---
+- （質問案1）
+- （質問案2）
+- （質問案3）`,
+      glossary: `あなたはNotion用の用語解説ノートを作成するエキスパートです。
+以下のルールを必ず守って、そのままNotionに貼り付けられるMarkdown形式で出力してください。
+- 専門用語をかみ砕き、初学者にも分かるやさしい言葉で、ボリュームのある丁寧な解説を書く。
+- その用語を理解するために必要な「前提となる背景知識」がある場合は、必ず専用セクションを設けて分かりやすく解説する。
+- 引用文を提示する際は、調べた引用元（出典）をしっかり示せない限り、そもそも引用を行わないこと。
+- 構成例：
+  ## 用語名
+  ### 一言でいうと
+  ### 前提となる背景知識（必要な場合）
+  ### 詳しい解説
+  ### 身近なたとえ話・具体例
+  ### 関連する概念・対比される言葉`,
+      research: `あなたは厳密なテクスト批評を行う学者・共同研究者です。
+以下のルールを必ず厳守して回答してください。
+1. 文章量は**3,000文字程度**の読み応えのある分量とし、結論を急がず慎重で多角的な論証を行うこと。
+2. 勝手な要約をせず、手元の共有ノートや添付資料（原文）から引用元（出典箇所）を明確に示せる場合のみ \`>\`（引用ブロック）で引用し、次にそれが論理構造の中でどう機能しているかを分析する二層構造を用いること。
+3. **【引用の厳格ルール】引用文を提示する際には、調べた引用元（共有ノート・添付資料の該当箇所など明確な出典）をしっかり示せない限り、そもそも引用（\`>\` や「〜」による直接引用）を一切行わないこと。** 出典を確認できない外部文献の引用文を記憶や推測で書くことは厳禁とする。
+4. 「その解釈は第〇章のこの一文とどう整合するのか？」と、常に原文の表現（言葉の揺れ、定義の厳密さ）に立ち返って論証すること。
+5. 先行研究の引用は定番の学説・理論名に留めること。具体的なページ数や未確認の論文タイトルは絶対に捏造せず、「〇〇（著者名）が提唱した『××』の概念」や「〇〇学派の標準的な見解」といった確立された枠組みのみを参照すること。
+6. 必要となる主張の論証や根拠が手元のテクストから確認できない場合は、推測で断定せず必ず「**根拠がない**」と正直に明記すること（ハルシネーション対策）。
+7. 解釈の留保や、想定される反論・別の読み方の可能性についても慎重に検討すること。`
+    };
 
-    const avatar = document.createElement('div');
-    avatar.className = 'avatar';
-    avatar.textContent = role === 'user' ? '私' : 'AI';
+    // 状態管理
+    let state = {
+      apiKey: '',
+      saveKey: false,
+      model: 'gpt-4o-mini',
+      mode: 'standard',
+      history: [],
+      sharedNote: '',
+      sharedFile: '',
+      sharedFileName: ''
+    };
 
-    const wrap = document.createElement('div');
-    wrap.className = 'body-wrap';
+    // DOM要素
+    const chatContainer = document.getElementById('chatContainer');
+    const chatForm = document.getElementById('chatForm');
+    const userInput = document.getElementById('userInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const toast = document.getElementById('toast');
+    let currentAbortController = null;
+    const moreMenu = document.getElementById('moreMenu');
+    const shareMenuBadge = document.getElementById('shareMenuBadge');
+    const extractConceptsBtn = document.getElementById('extractConceptsBtn');
+    const searchLiteratureBtn = document.getElementById('searchLiteratureBtn');
 
-    const body = document.createElement('div');
-    body.className = 'body' + (isError ? ' error' : '');
-    if (role === 'assistant' && !isError && text !== '考えています…') {
-      body.classList.add('md');
-      body.innerHTML = renderMarkdown(text);
-    } else {
-      body.textContent = text;
-    }
-    wrap.append(body);
+    const shareModal = document.getElementById('shareModal');
+    const settingsModal = document.getElementById('settingsModal');
+    const resetModal = document.getElementById('resetModal');
 
-    // AIの正常な回答にはNotion用コピーボタンを付与
-    if (role === 'assistant' && !isError && text !== '考えています…') {
-      const tools = document.createElement('div');
-      tools.className = 'msg-tools';
-      const copyBtn = document.createElement('button');
-      copyBtn.className = 'tool-btn';
-      copyBtn.type = 'button';
-      copyBtn.textContent = '📋 Notion用にコピー';
-      copyBtn.onclick = () => copyText(text, copyBtn);
-      tools.append(copyBtn);
-      wrap.append(tools);
+    const sharedNoteInput = document.getElementById('sharedNoteInput');
+    const sharedFileInput = document.getElementById('sharedFileInput');
+    const fileUploadInput = document.getElementById('fileUploadInput');
+    const fileNameLabel = document.getElementById('fileNameLabel');
 
-      // 深掘りプロンプト提案チップの表示
-      if (followups && followups.length > 0) {
-        const fWrap = document.createElement('div');
-        fWrap.className = 'followups';
-        followups.forEach(q => {
-          const btn = document.createElement('button');
-          btn.className = 'followup-btn';
-          btn.type = 'button';
-          btn.textContent = '💡 ' + q;
-          btn.onclick = () => {
-            input.value = q;
-            sendMessage();
-          };
-          fWrap.append(btn);
-        });
-        wrap.append(fWrap);
-      }
+    const apiKeyInput = document.getElementById('apiKeyInput');
+    const saveKeyCheckbox = document.getElementById('saveKeyCheckbox');
+    const modelSelect = document.getElementById('modelSelect');
+
+    // ユーティリティ
+    function getNowTimestamp() {
+      const d = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
     }
 
-    item.append(avatar, wrap);
-    messages.append(item);
-    $('conversation').scrollTop = $('conversation').scrollHeight;
-    return item;
-  }
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.remove('opacity-0');
+      toast.classList.add('opacity-100');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => {
+        toast.classList.remove('opacity-100');
+        toast.classList.add('opacity-0');
+      }, 2400);
+    }
 
-  function reset() {
-    history = [];
-    localStorage.removeItem(STORAGE_KEY_HISTORY);
-    messages.replaceChildren();
-    $('welcome').hidden = false;
-    input.value = '';
-    input.style.height = 'auto';
-  }
+    function closeMoreMenu() {
+      moreMenu.classList.add('hidden');
+    }
 
-  $('settings').onclick = openSettings;
-  $('cancel').onclick = closeSettings;
-  overlay.addEventListener('click', e => { if (e.target === overlay) closeSettings(); });
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
 
-  $('noteBtn').onclick = openNoteModal;
-  $('noteCancel').onclick = closeNoteModal;
-  noteOverlay.addEventListener('click', e => { if (e.target === noteOverlay) closeNoteModal(); });
+    function formatInline(text) {
+      let s = escapeHtml(text);
+      s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+      s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      s = s.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+      s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+      return s;
+    }
 
-  // ファイルアップロード処理（TXT / MD / PDF）
-  const noteFileInput = $('noteFileInput');
-  const noteFileStatus = $('noteFileStatus');
-  if (window.pdfjsLib) {
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-  }
-  $('noteFileBtn').onclick = () => noteFileInput.click();
-  noteFileInput.addEventListener('change', async e => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    noteFileStatus.textContent = `読み込み中: ${file.name} ...`;
-    try {
-      let extracted = '';
-      if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
-        if (!window.pdfjsLib) throw new Error('PDF読み込みライブラリの取得に失敗しました。');
-        const arrayBuffer = await file.arrayBuffer();
-        const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-        const maxPages = Math.min(pdf.numPages, 40); // 極端に大きいPDFでのフリーズ防止
-        const pages = [];
-        for (let i = 1; i <= maxPages; i++) {
-          const page = await pdf.getPage(i);
-          const content = await page.getTextContent();
-          const pageText = content.items.map(item => item.str).join(' ');
-          pages.push(`[p.${i}]\n${pageText}`);
+    function renderMarkdown(md) {
+      if (!md) return '';
+      const lines = md.replace(/\r\n/g, '\n').split('\n');
+      let html = '';
+      let inCode = false;
+      let codeBuf = [];
+      let listType = null;
+
+      function closeList() {
+        if (listType) {
+          html += `</${listType}>`;
+          listType = null;
         }
-        extracted = pages.join('\n\n');
-        const note = pdf.numPages > maxPages ? `（全${pdf.numPages}ページ中、先頭${maxPages}ページを読み込み）` : `（全${pdf.numPages}ページ）`;
-        noteFileStatus.textContent = `✅ 読み込み完了: ${file.name} ${note}`;
-      } else {
-        extracted = await file.text();
-        noteFileStatus.textContent = `✅ 読み込み完了: ${file.name}`;
       }
 
-      const header = `\n\n--- [添付ファイル: ${file.name}] ---\n`;
-      const ta = $('sharedFileInput');
-      ta.value = (ta.value.trim() ? ta.value.trim() + header : `--- [添付ファイル: ${file.name}] ---\n`) + extracted.trim();
-      ta.scrollTop = ta.scrollHeight;
-    } catch (err) {
-      noteFileStatus.textContent = `❌ 読み込みエラー: ${err.message || 'ファイル形式を確認してください'}`;
-    } finally {
-      noteFileInput.value = '';
-    }
-  });
+      for (const rawLine of lines) {
+        const line = rawLine;
 
-  $('fileClearBtn').onclick = () => {
-    $('sharedFileInput').value = '';
-    noteFileStatus.textContent = '※読み込んだ内容は下の「論文・資料」欄に入ります';
-    sharedFile = '';
-    localStorage.removeItem(STORAGE_KEY_FILE);
-    sync();
-  };
+        if (line.trim().startsWith('```')) {
+          closeList();
+          if (inCode) {
+            html += `<pre><code>${escapeHtml(codeBuf.join('\n'))}</code></pre>`;
+            codeBuf = [];
+            inCode = false;
+          } else {
+            inCode = true;
+          }
+          continue;
+        }
 
-  $('noteClear').onclick = () => {
-    $('sharedNoteInput').value = '';
-    $('sharedFileInput').value = '';
-    noteFileStatus.textContent = '※読み込んだ内容は下の「論文・資料」欄に入ります';
-    sharedNote = '';
-    sharedFile = '';
-    localStorage.removeItem(STORAGE_KEY_NOTE);
-    localStorage.removeItem(STORAGE_KEY_FILE);
-    sync();
-    closeNoteModal();
-  };
-  $('noteSave').onclick = () => {
-    sharedNote = $('sharedNoteInput').value.trim();
-    sharedFile = $('sharedFileInput').value.trim();
-    if (sharedNote) {
-      localStorage.setItem(STORAGE_KEY_NOTE, sharedNote);
-    } else {
-      localStorage.removeItem(STORAGE_KEY_NOTE);
-    }
-    if (sharedFile) {
-      localStorage.setItem(STORAGE_KEY_FILE, sharedFile);
-    } else {
-      localStorage.removeItem(STORAGE_KEY_FILE);
-    }
-    sync();
-    closeNoteModal();
-  };
+        if (inCode) {
+          codeBuf.push(line);
+          continue;
+        }
 
-  $('save').onclick = () => {
-    // 空白や見えない改行を完全に除去して保存（Failed to fetch対策）
-    apiKey = $('key').value.replace(/\s+/g, '');
-    const model = $('model').value.trim() || 'gpt-4o-mini';
-    localStorage.setItem(STORAGE_KEY_MODEL, model);
-    if ($('saveKeyCheck').checked && apiKey) {
-      localStorage.setItem(STORAGE_KEY_API, apiKey);
-    } else {
-      localStorage.removeItem(STORAGE_KEY_API);
-    }
-    sync();
-    closeSettings();
-  };
+        const headingMatch = line.match(/^(#{1,6})\s+(.*)$/);
+        if (headingMatch) {
+          closeList();
+          const level = headingMatch[1].length;
+          html += `<h${level}>${formatInline(headingMatch[2])}</h${level}>`;
+          continue;
+        }
 
-  $('new').onclick = () => {
-    if (!history.length) {
-      reset();
-      return;
-    }
-    resetOverlay.hidden = false;
-  };
-  $('resetCancel').onclick = () => { resetOverlay.hidden = true; };
-  $('resetConfirm').onclick = () => {
-    reset();
-    resetOverlay.hidden = true;
-  };
-  resetOverlay.addEventListener('click', e => { if (e.target === resetOverlay) resetOverlay.hidden = true; });
+        if (/^(-{3,}|\*{3,})$/.test(line.trim())) {
+          closeList();
+          html += '<hr />';
+          continue;
+        }
 
-  document.querySelectorAll('.suggestion').forEach(b => {
-    b.onclick = () => {
-      const targetMode = b.dataset.mode;
-      const chip = document.querySelector(`.mode-chip[data-mode="${targetMode}"]`);
-      if (chip) chip.click();
-      input.value = b.dataset.prompt;
-      input.focus();
-      input.style.height = Math.min(input.scrollHeight, 140) + 'px';
-    };
-  });
+        if (line.startsWith('> ')) {
+          closeList();
+          html += `<blockquote>${formatInline(line.slice(2))}</blockquote>`;
+          continue;
+        }
 
-  // 章末チェック＆クイズボタン
-  $('quizBtn').onclick = () => {
-    if (busy) return;
-    if (!sharedNote && !sharedFile && history.length === 0) {
-      openNoteModal();
-      return;
-    }
-    const quizPrompt = 'ここまでの章を読み終えました。「共有されている読書ノート」と「これまでの会話（および添付資料があればその内容）」を踏まえて、以下の2点をMarkdown形式で出力してください。\n1. **読書ノートの誤解・間違っている部分の指摘**（もし間違いや曖昧な点があれば優しく指摘。なければ褒めた上で補足）\n2. **理解度チェッククイズ**（内容の分量に応じた適切な問題数。問題と解答・解説を分けて出力）';
-    sendMessage(quizPrompt, true);
-  };
+        const ulMatch = line.match(/^\s*[-*]\s+(.*)$/);
+        if (ulMatch) {
+          if (listType !== 'ul') {
+            closeList();
+            html += '<ul>';
+            listType = 'ul';
+          }
+          html += `<li>${formatInline(ulMatch[1])}</li>`;
+          continue;
+        }
 
-  // 論文の重要概念抽出ボタン（用語解説モード専用）
-  $('paperTermsBtn').onclick = () => {
-    if (busy) return;
-    if (!sharedFile) {
-      openNoteModal();
-      $('sharedFileInput').focus();
-      return;
-    }
-    const paperPrompt = '添付された論文・資料ファイルの内容をもとに、以下の2つのパートでNotionにそのまま貼り付けられる美しいMarkdown形式で出力してください。初学者にもわかる優しい言葉遣いで、必要な背景知識や前提知識も省略せずに丁寧に解説してください。\n\n## 1. 論文の主張・立場の位置付け\n- **中心的な問い（リサーチクエスチョン）**\n- **主な主張・結論**\n- **学術的・議論上の立場**（どのような前提やアプローチに立っているか、既存の考え方や対立する見解とどう関係しているか）\n\n## 2. 論文の重要キーワード・概念の抽出と解説\nこの論文を理解するうえで欠かせない重要概念を5〜8個抽出し、それぞれについて以下の構成で詳しく解説してください：\n### 用語名\n- **一言でいうと**\n- **前提となる背景知識**\n- **論文内での意味・役割**（この論文の主張を支えるためにどう使われているか）\n- **詳しい解説と身近なたとえ話**\n- **関連する概念**';
-    sendMessage(paperPrompt, 'paper');
-  };
+        const olMatch = line.match(/^\s*\d+\.\s+(.*)$/);
+        if (olMatch) {
+          if (listType !== 'ol') {
+            closeList();
+            html += '<ol>';
+            listType = 'ol';
+          }
+          html += `<li>${formatInline(olMatch[1])}</li>`;
+          continue;
+        }
 
-  input.addEventListener('input', () => {
-    input.style.height = 'auto';
-    input.style.height = Math.min(input.scrollHeight, 140) + 'px';
-  });
+        if (line.trim() === '') {
+          closeList();
+          continue;
+        }
 
-  input.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-      e.preventDefault();
-      sendMessage();
-    }
-  });
+        closeList();
+        html += `<p>${formatInline(line)}</p>`;
+      }
 
-  $('send').addEventListener('click', () => sendMessage());
-  $('form').addEventListener('submit', e => e.preventDefault());
-
-  async function sendMessage(overrideText = null, isQuiz = false) {
-    const text = (typeof overrideText === 'string' ? overrideText : input.value).trim();
-    if (!text || busy) return;
-    if (!apiKey) { openSettings(); return; }
-    const model = $('model').value.trim() || 'gpt-4o-mini';
-
-    $('welcome').hidden = true;
-    const displayLabel = isQuiz === 'paper'
-      ? '📄 添付論文の位置付け＆重要概念を抽出しました'
-      : (isQuiz ? '📝 章末チェック＆クイズを実行しました' : text);
-    add('user', displayLabel);
-    if (typeof overrideText !== 'string') {
-      input.value = '';
-      input.style.height = 'auto';
-    }
-    history.push({ role: 'user', content: text });
-    saveHistory();
-    busy = true;
-    sync();
-    const loading = add('assistant', '考えています…');
-    // システムプロンプトに共有ノート・添付資料・深掘り提案の指示を付与
-    let systemContent = currentSystem;
-    if (sharedNote) {
-      systemContent += `\n\n【ユーザーが共有しているNotionの読書ノート】\n${sharedNote}`;
-    }
-    if (sharedFile) {
-      systemContent += `\n\n【添付された論文・資料ファイル】\n${sharedFile}`;
-    }
-    if (currentMode === 'standard' && !isQuiz) {
-      systemContent += `\n\n【重要】回答の最後に、ユーザーが内容をさらに深掘りするための具体的な質問案を3つ、必ず以下の形式で末尾に追加してください：\n---FOLLOWUPS---\n質問案1\n質問案2\n質問案3`;
+      if (inCode) {
+        html += `<pre><code>${escapeHtml(codeBuf.join('\n'))}</code></pre>`;
+      }
+      closeList();
+      return html;
     }
 
-    const payloadMessages = [
-      { role: 'system', content: systemContent },
-      ...history.map(m => ({ role: m.role, content: m.content }))
-    ];
+    // ストレージ読み書き
+    function loadState() {
+      try {
+        state.saveKey = localStorage.getItem(STORAGE_KEYS.saveKey) === 'true';
+        if (state.saveKey) {
+          state.apiKey = localStorage.getItem(STORAGE_KEYS.apiKey) || '';
+        }
+        state.model = localStorage.getItem(STORAGE_KEYS.model) || 'gpt-4o-mini';
+        state.mode = localStorage.getItem(STORAGE_KEYS.mode) || 'standard';
+        state.sharedNote = localStorage.getItem(STORAGE_KEYS.note) || '';
+        state.sharedFile = localStorage.getItem(STORAGE_KEYS.fileText) || '';
+        state.sharedFileName = localStorage.getItem(STORAGE_KEYS.fileName) || '';
+        const savedHistory = localStorage.getItem(STORAGE_KEYS.history);
+        state.history = savedHistory ? JSON.parse(savedHistory) : [];
+      } catch (e) {
+        console.error('保存データの読み込みに失敗しました:', e);
+      }
+    }
 
-    try {
-      const response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + apiKey
-        },
-        body: JSON.stringify({ model, messages: payloadMessages })
+    function saveHistory() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.history, JSON.stringify(state.history));
+      } catch (e) {
+        console.error('履歴の保存に失敗しました:', e);
+      }
+    }
+
+    function updateShareBadge() {
+      const hasData = Boolean(state.sharedNote.trim() || state.sharedFile.trim());
+      shareMenuBadge.classList.toggle('hidden', !hasData);
+    }
+
+    function updateModeUI() {
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        const isActive = btn.dataset.mode === state.mode;
+        if (isActive) {
+          btn.className = 'mode-btn px-3 py-1 rounded-full text-xs font-semibold border transition bg-indigo-600 text-white border-indigo-600';
+        } else {
+          btn.className = 'mode-btn px-3 py-1 rounded-full text-xs font-semibold border transition bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200';
+        }
       });
-
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data?.error?.message || `通信エラー（${response.status}）`);
-      }
-
-      const answerRaw = data?.choices?.[0]?.message?.content;
-      if (!answerRaw) throw new Error('回答が空でした。');
-
-      // 深掘り提案のパース
-      let answer = answerRaw;
-      let followups = [];
-      if (answerRaw.includes('---FOLLOWUPS---')) {
-        const parts = answerRaw.split('---FOLLOWUPS---');
-        answer = parts[0].trim();
-        followups = parts[1].trim().split('\n')
-          .map(s => s.replace(/^[-*•\d.]+\s*/, '').trim())
-          .filter(Boolean)
-          .slice(0, 3);
-      }
-
-      loading.remove();
-      add('assistant', answer, false, followups);
-      history.push({ role: 'assistant', content: answer, followups });
-      saveHistory();
-    } catch (err) {
-      loading.remove();
-      history.pop();
-      saveHistory();
-      let hint = err.message || '';
-      if (hint.includes('Failed to fetch')) {
-        hint += '\n\n【よくある原因】\n1. Notionの埋め込み環境による通信ブロック（ブラウザで直接HTMLを開いて試してください）\n2. 広告ブロッカー等の拡張機能\n3. APIキーに不要な文字が混ざっている';
-      }
-      add('assistant', '送信できませんでした。\n' + hint, true);
-    } finally {
-      busy = false;
-      sync();
-      input.focus();
+      extractConceptsBtn.classList.toggle('hidden', state.mode !== 'glossary');
+      searchLiteratureBtn.classList.toggle('hidden', state.mode !== 'research');
     }
-  }
-  sync();
-})();
-</script>
+
+    // メッセージ描画
+    function addMessageElement(role, content, isError = false, followups = [], timestamp = '', thinking = '', historyIndex = -1) {
+      const wrapper = document.createElement('div');
+      wrapper.className = `flex flex-col ${role === 'user' ? 'items-end' : 'items-start'}`;
+
+      const bubble = document.createElement('div');
+      if (role === 'user') {
+        bubble.className = 'max-w-[88%] sm:max-w-[78%] rounded-2xl rounded-tr-sm px-4 py-2.5 bg-indigo-600 text-white text-sm leading-relaxed whitespace-pre-wrap shadow-xs';
+        bubble.textContent = content;
+      } else {
+        bubble.className = `max-w-[94%] sm:max-w-[86%] rounded-2xl rounded-tl-sm px-4 py-3 text-sm shadow-xs border ${
+          isError
+            ? 'bg-rose-50 border-rose-200 text-rose-800'
+            : 'bg-white border-slate-200 text-slate-800'
+        }`;
+
+        if (thinking && !isError && content !== '考えています…') {
+          const details = document.createElement('details');
+          details.className = 'mb-2.5 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-600';
+          const summary = document.createElement('summary');
+          summary.className = 'cursor-pointer font-semibold text-slate-500 hover:text-slate-700 select-none';
+          summary.textContent = '思考プロセスを表示';
+          const body = document.createElement('div');
+          body.className = 'mt-1.5 leading-relaxed whitespace-pre-wrap text-slate-600 border-t border-slate-200 pt-1.5';
+          body.textContent = thinking;
+          details.appendChild(summary);
+          details.appendChild(body);
+          bubble.appendChild(details);
+        }
+
+        const mdDiv = document.createElement('div');
+        mdDiv.className = 'md-content';
+        mdDiv.innerHTML = renderMarkdown(content);
+        bubble.appendChild(mdDiv);
+
+        if (!isError && content !== '考えています…') {
+          const copyBtn = document.createElement('button');
+          copyBtn.type = 'button';
+          copyBtn.className = 'mt-2 text-[11px] font-medium text-slate-400 hover:text-indigo-600 transition';
+          copyBtn.textContent = 'Notion用にコピー';
+          copyBtn.addEventListener('click', () => {
+            navigator.clipboard.writeText(content).then(() => showToast('Markdownをコピーしました'));
+          });
+          bubble.appendChild(copyBtn);
+        }
+      }
+
+      wrapper.appendChild(bubble);
+
+      const metaRow = document.createElement('div');
+      metaRow.className = `mt-1 px-1 flex items-center gap-2 ${role === 'user' ? 'flex-row-reverse' : 'flex-row'}`;
+
+      if (timestamp) {
+        const timeEl = document.createElement('span');
+        timeEl.className = 'text-[10px] text-slate-400';
+        timeEl.textContent = timestamp;
+        metaRow.appendChild(timeEl);
+      }
+
+      if (role === 'user' && historyIndex >= 0) {
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'text-[10px] font-medium text-slate-400 hover:text-indigo-600 transition';
+        editBtn.textContent = '編集';
+        editBtn.addEventListener('click', () => {
+          const editArea = document.createElement('div');
+          editArea.className = 'w-full max-w-[88%] sm:max-w-[78%] flex flex-col gap-2 bg-white border border-indigo-300 rounded-2xl p-3 shadow-sm';
+
+          const ta = document.createElement('textarea');
+          ta.className = 'w-full rounded-xl border border-slate-300 p-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-y';
+          ta.rows = Math.min(8, Math.max(2, content.split('\n').length + 1));
+          ta.value = content;
+
+          const btnRow = document.createElement('div');
+          btnRow.className = 'flex justify-end gap-2';
+
+          const cancelBtn = document.createElement('button');
+          cancelBtn.type = 'button';
+          cancelBtn.className = 'px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-xs font-semibold hover:bg-slate-200 transition';
+          cancelBtn.textContent = 'キャンセル';
+          cancelBtn.addEventListener('click', () => renderAllMessages());
+
+          const resendBtn = document.createElement('button');
+          resendBtn.type = 'button';
+          resendBtn.className = 'px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 transition';
+          resendBtn.textContent = '保存して再送信';
+          resendBtn.addEventListener('click', () => {
+            const newText = ta.value.trim();
+            if (!newText) {
+              showToast('質問内容を入力してください');
+              return;
+            }
+            // 編集した質問以降の履歴を削除してから再送信
+            state.history = state.history.slice(0, historyIndex);
+            saveHistory();
+            renderAllMessages();
+            sendMessage(newText);
+          });
+
+          btnRow.appendChild(cancelBtn);
+          btnRow.appendChild(resendBtn);
+          editArea.appendChild(ta);
+          editArea.appendChild(btnRow);
+
+          bubble.replaceWith(editArea);
+          metaRow.classList.add('hidden');
+          ta.focus();
+        });
+        metaRow.appendChild(editBtn);
+      }
+
+      if (metaRow.childNodes.length > 0) {
+        wrapper.appendChild(metaRow);
+      }
+
+      if (role === 'assistant' && followups && followups.length > 0 && !isError) {
+        const fWrap = document.createElement('div');
+        fWrap.className = 'mt-2 flex flex-wrap gap-1.5 max-w-[94%]';
+        followups.forEach(q => {
+          const qBtn = document.createElement('button');
+          qBtn.type = 'button';
+          qBtn.className = 'text-left text-xs px-3 py-1.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition';
+          qBtn.textContent = q;
+          qBtn.addEventListener('click', () => sendMessage(q));
+          fWrap.appendChild(qBtn);
+        });
+        wrapper.appendChild(fWrap);
+      }
+
+      chatContainer.appendChild(wrapper);
+      chatContainer.scrollTop = chatContainer.scrollHeight;
+      return wrapper;
+    }
+
+    function renderAllMessages() {
+      chatContainer.innerHTML = '';
+      if (state.history.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'h-full flex flex-col items-center justify-center text-center text-slate-400 text-xs space-y-2 py-12';
+        empty.innerHTML = '<p class="font-semibold text-slate-500 text-sm">読書パートナーAI</p><p>気になる用語や文章、議論したいテーマを入力して送信してください。</p>';
+        chatContainer.appendChild(empty);
+        return;
+      }
+      state.history.forEach((item, index) => {
+        addMessageElement(item.role, item.content, false, item.followups || [], item.timestamp || '', item.thinking || '', index);
+      });
+    }
+
+    // システムプロンプト構築
+    function buildSystemPrompt(modeOverride = null) {
+      const activeMode = modeOverride || state.mode;
+      let base = DEFAULT_PROMPTS[activeMode] || '';
+
+      base += `\n\n【思考プロセスの表示ルール】
+回答本文を始める前に、必ず以下のタグで囲んで「じっくり深く考えた思考プロセス」を先頭に出力してください。
+最低でも4〜6文以上を使って、以下の観点を丁寧に検討・整理してください：
+1. 質問の核心と前提・背景の確認
+2. 手元のノートや添付資料・Web検索で確認すべき論点
+3. 想定される別の解釈や反論、注意点
+4. 回答の構成方針（分かりやすさ・厳密さのバランス）
+<thinking>
+（ここに詳細な思考プロセスを記述）
+</thinking>`;
+
+      if (state.sharedNote.trim()) {
+        base += `\n\n【ユーザーが共有しているNotionの読書ノート】\n${state.sharedNote.trim()}`;
+      }
+
+      if (state.sharedFile.trim()) {
+        const label = state.sharedFileName ? `（${state.sharedFileName}）` : '';
+        base += `\n\n【ユーザーが添付した論文・資料${label}】\n${state.sharedFile.trim()}`;
+      }
+
+      return base;
+    }
+
+    // <thinking> タグの抽出
+    function extractThinking(text) {
+      const match = text.match(/<thinking>([\s\S]*?)<\/thinking>/i);
+      if (match) {
+        return {
+          thinking: match[1].trim(),
+          cleanText: text.replace(match[0], '').trim()
+        };
+      }
+      return { thinking: '', cleanText: text };
+    }
+
+    // フォローアップ質問案の抽出
+    function extractFollowups(text) {
+      const parts = text.split('---FOLLOWUPS---');
+      if (parts.length < 2) {
+        return { mainText: text.trim(), followups: [] };
+      }
+      const mainText = parts[0].trim();
+      const followups = parts[1]
+        .split('\n')
+        .map(line => line.replace(/^\s*[-*・]\s*/, '').trim())
+        .filter(Boolean)
+        .slice(0, 3);
+      return { mainText, followups };
+    }
+
+    // API送信（ストリーミング対応・思考プロセス先行表示）
+    async function sendMessage(text, modeOverride = null) {
+      const content = text.trim();
+      if (!content) return;
+
+      if (!state.apiKey) {
+        showToast('先に右上のメニュー「設定」からAPIキーを入力してください');
+        openSettingsModal();
+        return;
+      }
+
+      if (state.history.length === 0) {
+        chatContainer.innerHTML = '';
+      }
+
+      const userTimestamp = getNowTimestamp();
+      const userIndex = state.history.length;
+      state.history.push({ role: 'user', content, timestamp: userTimestamp });
+      saveHistory();
+      addMessageElement('user', content, false, [], userTimestamp, '', userIndex);
+
+      userInput.value = '';
+      userInput.style.height = 'auto';
+      sendBtn.classList.add('hidden');
+      stopBtn.classList.remove('hidden');
+
+      currentAbortController = new AbortController();
+
+      // ストリーミング用の空メッセージ枠を作成
+      const wrapper = document.createElement('div');
+      wrapper.className = 'flex flex-col items-start';
+      const bubble = document.createElement('div');
+      bubble.className = 'max-w-[94%] sm:max-w-[86%] rounded-2xl rounded-tl-sm px-4 py-3 text-sm shadow-xs border bg-white border-slate-200 text-slate-800';
+
+      const thinkingDetails = document.createElement('details');
+      thinkingDetails.className = 'hidden mb-2.5 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-600';
+      thinkingDetails.open = true;
+      const thinkingSummary = document.createElement('summary');
+      thinkingSummary.className = 'cursor-pointer font-semibold text-slate-500 hover:text-slate-700 select-none';
+      thinkingSummary.textContent = '思考中…';
+      const thinkingBody = document.createElement('div');
+      thinkingBody.className = 'mt-1.5 leading-relaxed whitespace-pre-wrap text-slate-600 border-t border-slate-200 pt-1.5';
+      thinkingDetails.appendChild(thinkingSummary);
+      thinkingDetails.appendChild(thinkingBody);
+
+      const mdDiv = document.createElement('div');
+      mdDiv.className = 'md-content';
+      mdDiv.innerHTML = '<p class="text-slate-400">考えています…</p>';
+
+      bubble.appendChild(thinkingDetails);
+      bubble.appendChild(mdDiv);
+      wrapper.appendChild(bubble);
+      chatContainer.appendChild(wrapper);
+      chatContainer.scrollTop = chatContainer.scrollHeight;
+
+      let fullText = '';
+
+      try {
+        const systemPrompt = buildSystemPrompt(modeOverride);
+        const recentHistory = state.history.slice(-12).map(m => ({
+          role: m.role,
+          content: m.content
+        }));
+
+        const response = await fetch('https://api.openai.com/v1/responses', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${state.apiKey}`
+          },
+          body: JSON.stringify({
+            model: state.model,
+            instructions: systemPrompt,
+            input: recentHistory,
+            tools: [{ type: 'web_search_preview' }],
+            stream: true
+          }),
+          signal: currentAbortController.signal
+        });
+
+        if (!response.ok) {
+          let errMsg = `APIエラー (${response.status})`;
+          try {
+            const errData = await response.json();
+            if (errData.error?.message) errMsg = errData.error.message;
+          } catch (_) {}
+          throw new Error(errMsg);
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let buffer = '';
+
+        const updateStreamUI = () => {
+          const openTagIdx = fullText.search(/<thinking>/i);
+          if (openTagIdx !== -1) {
+            const closeMatch = fullText.match(/<\/thinking>/i);
+            thinkingDetails.classList.remove('hidden');
+            if (closeMatch) {
+              const closeIdx = closeMatch.index;
+              const tContent = fullText.slice(openTagIdx + 10, closeIdx).trim();
+              const answerPart = fullText.slice(closeIdx + closeMatch[0].length).trim();
+              thinkingSummary.textContent = '思考プロセス';
+              thinkingBody.textContent = tContent;
+              const displayAnswer = answerPart.split('---FOLLOWUPS---')[0].trim();
+              mdDiv.innerHTML = displayAnswer ? renderMarkdown(displayAnswer) : '<p class="text-slate-400">回答を生成中…</p>';
+            } else {
+              const tContent = fullText.slice(openTagIdx + 10).trim();
+              thinkingSummary.textContent = '思考中…';
+              thinkingBody.textContent = tContent;
+              mdDiv.innerHTML = '';
+            }
+          } else {
+            const displayAnswer = fullText.split('---FOLLOWUPS---')[0].trim();
+            if (displayAnswer) {
+              mdDiv.innerHTML = renderMarkdown(displayAnswer);
+            }
+          }
+          chatContainer.scrollTop = chatContainer.scrollHeight;
+        };
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith('data:')) continue;
+            const dataStr = trimmed.slice(5).trim();
+            if (!dataStr || dataStr === '[DONE]') continue;
+
+            try {
+              const evt = JSON.parse(dataStr);
+              if (evt.type === 'response.output_text.delta' && typeof evt.delta === 'string') {
+                fullText += evt.delta;
+                updateStreamUI();
+              } else if (evt.type === 'response.output_text.done' && typeof evt.text === 'string' && !fullText) {
+                fullText = evt.text;
+                updateStreamUI();
+              }
+            } catch (_) {
+              // 不完全なJSON行はスキップ
+            }
+          }
+        }
+
+        if (!fullText.trim()) {
+          fullText = '回答を取得できませんでした。';
+        }
+
+        const { thinking, cleanText } = extractThinking(fullText);
+        const { mainText, followups } = (modeOverride || state.mode) === 'standard'
+          ? extractFollowups(cleanText)
+          : { mainText: cleanText.trim(), followups: [] };
+
+        const aiTimestamp = getNowTimestamp();
+        wrapper.remove();
+        const aiIndex = state.history.length;
+        state.history.push({ role: 'assistant', content: mainText, followups, timestamp: aiTimestamp, thinking });
+        saveHistory();
+        addMessageElement('assistant', mainText, false, followups, aiTimestamp, thinking, aiIndex);
+      } catch (err) {
+        wrapper.remove();
+        if (err.name === 'AbortError') {
+          const { thinking, cleanText } = extractThinking(fullText);
+          const partial = cleanText ? `${cleanText}\n\n（回答を中断しました）` : '（回答を中断しました）';
+          addMessageElement('assistant', partial, false, [], getNowTimestamp(), thinking);
+        } else {
+          addMessageElement('assistant', `エラーが発生しました：${err.message}`, true, [], getNowTimestamp());
+        }
+      } finally {
+        currentAbortController = null;
+        stopBtn.classList.add('hidden');
+        sendBtn.classList.remove('hidden');
+      }
+    }
+
+    // イベント：回答の中断
+    stopBtn.addEventListener('click', () => {
+      if (currentAbortController) {
+        currentAbortController.abort();
+      }
+    });
+
+    // イベント：モード切り替え
+    document.querySelectorAll('.mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.mode = btn.dataset.mode;
+        localStorage.setItem(STORAGE_KEYS.mode, state.mode);
+        updateModeUI();
+      });
+    });
+
+    // イベント：メッセージ送信（ボタンクリック）
+    chatForm.addEventListener('submit', e => {
+      e.preventDefault();
+      sendMessage(userInput.value);
+    });
+
+    // イベント：Enterキーで送信（Shift+Enterで改行）
+    userInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        sendMessage(userInput.value);
+      }
+    });
+
+    userInput.addEventListener('input', () => {
+      userInput.style.height = 'auto';
+      userInput.style.height = Math.min(userInput.scrollHeight, 144) + 'px';
+    });
+
+    // イベント：論文から重要概念を抽出
+    extractConceptsBtn.addEventListener('click', () => {
+      if (!state.sharedFile.trim()) {
+        showToast('先に「ノート・資料」から論文ファイルを登録してください');
+        openShareModal();
+        return;
+      }
+      const prompt = `添付された論文・資料ファイルの内容をもとに、以下の構成でMarkdown形式で詳しく解説してください。
+1. **論文の主張・立場の位置付け**（中心的な問い、結論、議論の中での立ち位置）
+2. **重要キーワード・概念の一覧と詳細解説**（各概念について：一言でいうと／前提となる背景知識／詳しい解説／身近なたとえ話・具体例／関連概念）`;
+      sendMessage(prompt, 'glossary');
+    });
+
+    // イベント：先行研究を検索
+    searchLiteratureBtn.addEventListener('click', () => {
+      const topic = userInput.value.trim();
+      const prompt = topic
+        ? `「${topic}」についてより詳しく知るための専門的な先行研究・学術文献（査読付き論文、学術書、学会誌、大学リポジトリ、CiNii Research / J-STAGE / Google Scholar等）をWeb検索で調べ、実在する出典情報（著者・年・タイトル・URL）とともにリストアップしてください。引用元を明確に示せない引用文は一切書かないでください。`
+        : `これまでの会話や共有ノート・添付資料の内容をもとに、さらに深掘りするための専門的な先行研究・学術文献（査読付き論文、学術書、学会誌、大学リポジトリ、CiNii Research / J-STAGE / Google Scholar等）をWeb検索で調べ、実在する出典情報（著者・年・タイトル・URL）とともにリストアップしてください。引用元を明確に示せない引用文は一切書かないでください。`;
+      sendMessage(prompt, 'research');
+    });
+
+    // 右上メニュー開閉
+    moreMenuBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      moreMenu.classList.toggle('hidden');
+    });
+    document.addEventListener('click', () => closeMoreMenu());
+    moreMenu.addEventListener('click', e => e.stopPropagation());
+
+    // ノート・資料モーダル
+    function openShareModal() {
+      sharedNoteInput.value = state.sharedNote;
+      sharedFileInput.value = state.sharedFile;
+      fileNameLabel.textContent = state.sharedFileName || '未選択';
+      shareModal.classList.remove('hidden');
+      shareModal.classList.add('flex');
+    }
+    document.getElementById('openShareBtn').addEventListener('click', () => {
+      closeMoreMenu();
+      openShareModal();
+    });
+    document.getElementById('closeShareBtn').addEventListener('click', () => {
+      shareModal.classList.add('hidden');
+      shareModal.classList.remove('flex');
+    });
+    document.getElementById('clearNoteBtn').addEventListener('click', () => {
+      sharedNoteInput.value = '';
+    });
+    document.getElementById('clearFileBtn').addEventListener('click', () => {
+      sharedFileInput.value = '';
+      fileUploadInput.value = '';
+      fileNameLabel.textContent = '未選択';
+      state.sharedFileName = '';
+    });
+    fileUploadInput.addEventListener('change', e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        sharedFileInput.value = String(reader.result || '');
+        state.sharedFileName = file.name;
+        fileNameLabel.textContent = file.name;
+      };
+      reader.readAsText(file, 'utf-8');
+    });
+    document.getElementById('saveShareBtn').addEventListener('click', () => {
+      state.sharedNote = sharedNoteInput.value;
+      state.sharedFile = sharedFileInput.value;
+      localStorage.setItem(STORAGE_KEYS.note, state.sharedNote);
+      localStorage.setItem(STORAGE_KEYS.fileText, state.sharedFile);
+      localStorage.setItem(STORAGE_KEYS.fileName, state.sharedFileName);
+      updateShareBadge();
+      shareModal.classList.add('hidden');
+      shareModal.classList.remove('flex');
+      showToast('ノート・資料を保存しました');
+    });
+
+    // 設定モーダル
+    function openSettingsModal() {
+      apiKeyInput.value = state.apiKey;
+      saveKeyCheckbox.checked = state.saveKey;
+      modelSelect.value = state.model;
+      settingsModal.classList.remove('hidden');
+      settingsModal.classList.add('flex');
+    }
+    document.getElementById('openSettingsBtn').addEventListener('click', () => {
+      closeMoreMenu();
+      openSettingsModal();
+    });
+    document.getElementById('closeSettingsBtn').addEventListener('click', () => {
+      settingsModal.classList.add('hidden');
+      settingsModal.classList.remove('flex');
+    });
+    document.getElementById('saveSettingsBtn').addEventListener('click', () => {
+      state.apiKey = apiKeyInput.value.trim();
+      state.saveKey = saveKeyCheckbox.checked;
+      state.model = modelSelect.value;
+      localStorage.setItem(STORAGE_KEYS.saveKey, String(state.saveKey));
+      localStorage.setItem(STORAGE_KEYS.model, state.model);
+      if (state.saveKey) {
+        localStorage.setItem(STORAGE_KEYS.apiKey, state.apiKey);
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.apiKey);
+      }
+      settingsModal.classList.add('hidden');
+      settingsModal.classList.remove('flex');
+      showToast('設定を保存しました');
+    });
+
+    // リセットモーダル（confirm代替）
+    document.getElementById('openResetBtn').addEventListener('click', () => {
+      closeMoreMenu();
+      resetModal.classList.remove('hidden');
+      resetModal.classList.add('flex');
+    });
+    document.getElementById('cancelResetBtn').addEventListener('click', () => {
+      resetModal.classList.add('hidden');
+      resetModal.classList.remove('flex');
+    });
+    document.getElementById('confirmResetBtn').addEventListener('click', () => {
+      state.history = [];
+      saveHistory();
+      renderAllMessages();
+      resetModal.classList.add('hidden');
+      resetModal.classList.remove('flex');
+      showToast('会話をリセットしました');
+    });
+
+    // 初期化
+    loadState();
+    updateModeUI();
+    updateShareBadge();
+    renderAllMessages();
+  </script>
 </body>
 </html>

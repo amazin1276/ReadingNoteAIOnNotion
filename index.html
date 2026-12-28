@@ -347,6 +347,18 @@ textarea {
   </section>
 </div>
 
+<!-- リセット確認ダイアログ（iframeでconfirm()がブロックされる対策） -->
+<div class="overlay" id="resetOverlay" hidden>
+  <section class="dialog" style="max-width:340px;">
+    <h2>会話をリセットしますか？</h2>
+    <p>現在の会話履歴が消去されます。（共有した読書ノート・論文ファイルは残ります）</p>
+    <div class="dialog-actions">
+      <button class="button" id="resetCancel" type="button">キャンセル</button>
+      <button class="button primary" id="resetConfirm" type="button">リセットする</button>
+    </div>
+  </section>
+</div>
+
 <script>
 (() => {
   'use strict';
@@ -365,7 +377,7 @@ textarea {
   let currentMode = 'standard';
   let currentSystem = document.querySelector('.mode-chip.active').dataset.system;
 
-  const overlay = $('overlay'), noteOverlay = $('noteOverlay');
+  const overlay = $('overlay'), noteOverlay = $('noteOverlay'), resetOverlay = $('resetOverlay');
   const input = $('input'), messages = $('messages');
 
   // 初期データ復元
@@ -692,8 +704,18 @@ textarea {
   };
 
   $('new').onclick = () => {
-    if (!history.length || confirm('現在の会話をクリアしますか？')) reset();
+    if (!history.length) {
+      reset();
+      return;
+    }
+    resetOverlay.hidden = false;
   };
+  $('resetCancel').onclick = () => { resetOverlay.hidden = true; };
+  $('resetConfirm').onclick = () => {
+    reset();
+    resetOverlay.hidden = true;
+  };
+  resetOverlay.addEventListener('click', e => { if (e.target === resetOverlay) resetOverlay.hidden = true; });
 
   document.querySelectorAll('.suggestion').forEach(b => {
     b.onclick = () => {

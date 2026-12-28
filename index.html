@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>読書パートナーAI</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <style>
 :root {
   color-scheme: light dark;
@@ -82,6 +83,30 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .body {
   white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65;
   padding: 2px 0; font-size: 14.5px;
+}
+.body.md { white-space: normal; }
+.body.md h1, .body.md h2, .body.md h3, .body.md h4 {
+  margin: 12px 0 6px; line-height: 1.35; font-weight: 700;
+}
+.body.md h1 { font-size: 1.25em; }
+.body.md h2 { font-size: 1.15em; }
+.body.md h3 { font-size: 1.05em; }
+.body.md p { margin: 0 0 8px; }
+.body.md p:last-child { margin-bottom: 0; }
+.body.md ul, .body.md ol { margin: 4px 0 8px; padding-left: 1.4em; }
+.body.md li { margin: 2px 0; }
+.body.md strong { font-weight: 700; }
+.body.md code {
+  background: var(--panel); padding: 1px 5px; border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em;
+}
+.body.md pre {
+  background: var(--panel); padding: 10px; border-radius: 8px;
+  overflow-x: auto; margin: 6px 0;
+}
+.body.md pre code { background: none; padding: 0; }
+.body.md blockquote {
+  margin: 6px 0; padding-left: 10px; border-left: 3px solid var(--line); color: var(--muted);
 }
 .user .body {
   background: var(--bubble); padding: 8px 13px; border-radius: 12px 12px 2px 12px;
@@ -166,6 +191,20 @@ textarea {
   display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--text);
 }
 .checkbox-wrap input { width: auto; height: auto; margin: 0; }
+.file-upload-box {
+  border: 1.5px dashed var(--line); border-radius: 8px; padding: 10px 12px;
+  margin-bottom: 10px; background: var(--panel); display: flex;
+  flex-direction: column; gap: 6px;
+}
+.file-upload-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+}
+.file-upload-label {
+  font-size: 12.5px; font-weight: 600; color: var(--text);
+}
+.file-status {
+  font-size: 11.5px; color: var(--muted);
+}
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .primary { background: var(--accent); color: white; border-color: var(--accent); }
 .primary:hover { opacity: 0.9; }
@@ -201,6 +240,9 @@ textarea {
           <button class="suggestion" data-mode="term" data-prompt="次の用語を解説してください：\n\n">
             <b>用語をMarkdownで解説 ↗</b><span>そのままNotionに貼れる形式</span>
           </button>
+          <button class="suggestion" data-mode="research" data-prompt="以下の記述・解釈について、テクストの表現に即して厳密に論証してください：\n\n">
+            <b>研究モードで論証 ↗</b><span>引用・学説・根拠の有無を厳密に分析</span>
+          </button>
         </div>
       </div>
       <div id="messages" class="messages"></div>
@@ -208,9 +250,41 @@ textarea {
 
     <!-- 読書モード切り替え -->
     <div class="mode-bar" id="modeBar">
-      <button class="mode-chip active" data-mode="standard" data-system="あなたは優秀な読書パートナーです。ユーザーの質問に分かりやすく丁寧に回答してください。">標準モード</button>
-      <button class="mode-chip" data-mode="term" data-system="あなたは専門用語の解説のプロです。ユーザーが入力した用語や概念を、Notionにそのまま貼り付けられる美しいMarkdown形式で出力してください。構成は「### 用語名」「**一言でいうと**」「**詳しい解説**」「**具体例**」「**関連する概念**」にしてください。">用語解説モード</button>
+      <button class="mode-chip active" data-mode="standard" data-system="あなたは親切で教え上手な読書パートナーです。以下のルールを必ず守って回答してください：
+1. 学術的で堅苦しい表現は避け、初学者や中高生でも直感的に理解できる優しい言葉遣いにしてください。
+2. 回答の文章量は多めにし、背景や理由、身近なたとえ話・具体例を交えてじっくり丁寧に解説してください。
+3. 専門用語を使う場合は、必ずカッコ書きや補足でかみ砕いた説明を添えてください。">標準モード</button>
+      <button class="mode-chip" data-mode="term" data-system="あなたは初学者に寄り添う専門用語解説のプロです。ユーザーが入力した用語や概念を、学術的な難しさを避けて誰にでもわかる優しい言葉で、ボリュームたっぷりに解説してください。もしその用語を理解するうえで必要な背景知識や前提知識があれば、それも省略せずに併せて丁寧に解説してください。Notionにそのまま貼り付けられる美しいMarkdown形式で、以下の構成で出力してください：
+### 用語名
+**一言でいうと**（中学生でもわかる超シンプルな説明）
+**前提となる背景知識**（この用語を理解するうえで知っておくとよい時代背景・基礎概念・仕組みなど。必要な場合にかみ砕いて解説）
+**詳しい解説**（なぜそれが重要なのか、背景や仕組みまで丁寧に長めに説明）
+**身近なたとえ話・具体例**（日常生活に当てはめた分かりやすい例を2つ以上）
+**よくある誤解や注意点**
+**関連する概念**">用語解説モード</button>
+      <button class="mode-chip" data-mode="research" data-system="あなたは厳密なテクスト批評家・共同研究者です。ユーザーの深い質問や解釈に対し、学者として以下の厳格なルールを必ず守って回答してください。
+
+【1. テクストの厳密な表現への立ち返り】
+- 常に原文の表現（言葉の揺れ、定義の厳密さ、文脈上のニュアンス）に立ち返って論証してください。
+- 必要に応じて「その解釈は、共有ノート（または原文）のこの一文とどう整合するのか？」という批判的な問いかけを含めてください。
+
+【2. 引用＋分析の二層構造（勝手な要約の禁止）】
+- 勝手な要約だけで済ませず、必ず以下の手順を踏んでください：
+  1) 共有ノートまたはユーザーが貼った原文から、具体的な語句や一文を Markdown の引用ブロック（>）でそのまま引用する。
+  2) その引用が全体の論理構造の中でどのように機能しているかを分析・論証する。
+
+【3. 先行研究・学術的枠組みの引用制限（ハルシネーション対策）】
+- 具体的なページ数、発行年、未確認の論文タイトルなどを絶対に創作しないでください。
+- 先行研究に触れる場合は、「〇〇（著者名）が提唱した『××』の概念」や「〇〇学派の標準的な見解」といった、確立された定番の学説・理論名に留めてください。
+
+【4. 根拠がない場合の誠実な宣言】
+- 手元の共有ノートや貼られた原文から論証・裏付けができない主張については、決して推測で断定せず、明確に「現在のテクストからは根拠がない（断定できない）」と正直に述べてください。
+
+【5. 文章量と論証の慎重さ】
+- 全体の文章量は**3,000文字程度**を目安とし、論拠・文脈・反対解釈の検討などを省略せず、重厚かつ緻密に論述してください。
+- 断定を急がず、常に慎重な態度を保ってください。「〜という解釈が成り立ち得る一方で、別の文脈からは〜とも読める」といった留保や、自身の論証の限界・反証可能性にも言及してください。">研究モード</button>
       <button class="mode-chip quiz-btn" id="quizBtn" type="button">📝 章末チェック＆クイズ</button>
+      <button class="mode-chip quiz-btn" id="paperTermsBtn" type="button" hidden style="margin-left:0;">📄 論文の重要概念を抽出</button>
     </div>
 
     <div class="composer-wrap">
@@ -245,13 +319,30 @@ textarea {
 <!-- 読書ノート共有ダイアログ -->
 <div class="overlay" id="noteOverlay" hidden>
   <section class="dialog">
-    <h2>Notionの読書ノートを共有</h2>
-    <p>現在読んでいるページのテキストを貼り付けてください。AIが内容を記憶して回答・誤り指摘・クイズ作成に活用します。</p>
-    <textarea id="sharedNoteInput" placeholder="ここにNotionの読書ノートの内容をコピペしてください..."></textarea>
+    <h2>Notionの読書ノート・論文を共有</h2>
+    <p>「読書ノート」と「論文・資料ファイル」は別々に管理され、AIにも区別して伝えられます。</p>
+
+    <label class="field" for="sharedNoteInput">1. Notionの読書ノート</label>
+    <textarea id="sharedNoteInput" style="min-height:110px;" placeholder="ここにNotionの読書ノートの内容をコピペしてください..."></textarea>
+
+    <label class="field" for="sharedFileInput">2. 論文・資料ファイル（PDF / TXT / MD）</label>
+    <div class="file-upload-box">
+      <div class="file-upload-row">
+        <span class="file-upload-label">📄 ファイルを読み込む</span>
+        <input type="file" id="noteFileInput" accept=".pdf,.txt,.md,.markdown,text/plain,application/pdf" style="display:none">
+        <div style="display:flex;gap:6px;">
+          <button class="button" id="noteFileBtn" type="button" style="height:30px;font-size:12px;">ファイルを選択</button>
+          <button class="button" id="fileClearBtn" type="button" style="height:30px;font-size:12px;">ファイルのみ消去</button>
+        </div>
+      </div>
+      <div class="file-status" id="noteFileStatus">※読み込んだ内容は下の「論文・資料」欄に入ります</div>
+    </div>
+    <textarea id="sharedFileInput" style="min-height:110px;" placeholder="ファイルを読み込むとここにテキストが抽出されます（直接編集も可）..."></textarea>
+
     <div class="dialog-actions">
-      <button class="button" id="noteClear" type="button">クリア</button>
+      <button class="button" id="noteClear" type="button">すべてクリア</button>
       <button class="button" id="noteCancel" type="button">閉じる</button>
-      <button class="button primary" id="noteSave" type="button">ノートを記憶</button>
+      <button class="button primary" id="noteSave" type="button">保存して記憶</button>
     </div>
   </section>
 </div>
@@ -263,10 +354,12 @@ textarea {
   const STORAGE_KEY_API = 'rp_api_key';
   const STORAGE_KEY_MODEL = 'rp_model';
   const STORAGE_KEY_NOTE = 'rp_shared_note';
+  const STORAGE_KEY_FILE = 'rp_shared_file';
   const STORAGE_KEY_HISTORY = 'rp_history';
 
   let apiKey = localStorage.getItem(STORAGE_KEY_API) || '';
   let sharedNote = localStorage.getItem(STORAGE_KEY_NOTE) || '';
+  let sharedFile = localStorage.getItem(STORAGE_KEY_FILE) || '';
   let history = [];
   let busy = false;
   let currentMode = 'standard';
@@ -302,6 +395,7 @@ textarea {
       chip.classList.add('active');
       currentMode = chip.dataset.mode;
       currentSystem = chip.dataset.system;
+      sync();
     });
   });
 
@@ -316,15 +410,26 @@ textarea {
   function openNoteModal() {
     noteOverlay.hidden = false;
     $('sharedNoteInput').value = sharedNote;
+    $('sharedFileInput').value = sharedFile;
     $('sharedNoteInput').focus();
   }
   function closeNoteModal() { noteOverlay.hidden = true; }
 
   function sync() {
     $('connection').textContent = apiKey ? '接続準備OK' : '未接続';
-    $('noteBtn').textContent = sharedNote ? 'ノート共有中✓' : 'ノート共有';
+    if (sharedNote && sharedFile) {
+      $('noteBtn').textContent = 'ノート＋資料✓';
+    } else if (sharedNote) {
+      $('noteBtn').textContent = 'ノート共有中✓';
+    } else if (sharedFile) {
+      $('noteBtn').textContent = '資料共有中✓';
+    } else {
+      $('noteBtn').textContent = 'ノート共有';
+    }
     $('send').disabled = busy;
     $('quizBtn').disabled = busy;
+    $('paperTermsBtn').disabled = busy;
+    $('paperTermsBtn').hidden = (currentMode !== 'term');
     $('send').textContent = busy ? '…' : '↑';
   }
 
@@ -348,6 +453,74 @@ textarea {
     document.body.removeChild(ta);
   }
 
+  // 軽量Markdownレンダラー（見出し・太字・コード・箇条書き・引用に対応）
+  function escapeHtml(str) {
+    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  function formatInline(text) {
+    let s = escapeHtml(text);
+    s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+    return s;
+  }
+  function renderMarkdown(md) {
+    const blocks = [];
+    let src = md.replace(/```([\s\S]*?)```/g, (_, code) => {
+      const i = blocks.push(`<pre><code>${escapeHtml(code.replace(/^\w*\n/, '').trim())}</code></pre>`) - 1;
+      return `@@CODE_${i}@@`;
+    });
+    const lines = src.split('\n');
+    let html = '', inUl = false, inOl = false;
+    const closeLists = () => {
+      if (inUl) { html += '</ul>'; inUl = false; }
+      if (inOl) { html += '</ol>'; inOl = false; }
+    };
+    for (const raw of lines) {
+      const line = raw.trimEnd();
+      if (/^@@CODE_(\d+)@@$/.test(line.trim())) {
+        closeLists();
+        html += blocks[Number(line.trim().match(/\d+/)[0])];
+        continue;
+      }
+      const h = line.match(/^(#{1,4})\s+(.*)$/);
+      if (h) {
+        closeLists();
+        const lv = h[1].length;
+        html += `<h${lv}>${formatInline(h[2])}</h${lv}>`;
+        continue;
+      }
+      const ul = line.match(/^\s*[-*•]\s+(.*)$/);
+      if (ul) {
+        if (inOl) { html += '</ol>'; inOl = false; }
+        if (!inUl) { html += '<ul>'; inUl = true; }
+        html += `<li>${formatInline(ul[1])}</li>`;
+        continue;
+      }
+      const ol = line.match(/^\s*\d+\.\s+(.*)$/);
+      if (ol) {
+        if (inUl) { html += '</ul>'; inUl = false; }
+        if (!inOl) { html += '<ol>'; inOl = true; }
+        html += `<li>${formatInline(ol[1])}</li>`;
+        continue;
+      }
+      const bq = line.match(/^>\s?(.*)$/);
+      if (bq) {
+        closeLists();
+        html += `<blockquote>${formatInline(bq[1])}</blockquote>`;
+        continue;
+      }
+      if (!line.trim()) {
+        closeLists();
+        continue;
+      }
+      closeLists();
+      html += `<p>${formatInline(line)}</p>`;
+    }
+    closeLists();
+    return html;
+  }
+
   function add(role, text, isError = false, followups = []) {
     const item = document.createElement('div');
     item.className = 'message ' + role;
@@ -361,7 +534,12 @@ textarea {
 
     const body = document.createElement('div');
     body.className = 'body' + (isError ? ' error' : '');
-    body.textContent = text;
+    if (role === 'assistant' && !isError && text !== '考えています…') {
+      body.classList.add('md');
+      body.innerHTML = renderMarkdown(text);
+    } else {
+      body.textContent = text;
+    }
     wrap.append(body);
 
     // AIの正常な回答にはNotion用コピーボタンを付与
@@ -417,19 +595,83 @@ textarea {
   $('noteBtn').onclick = openNoteModal;
   $('noteCancel').onclick = closeNoteModal;
   noteOverlay.addEventListener('click', e => { if (e.target === noteOverlay) closeNoteModal(); });
+
+  // ファイルアップロード処理（TXT / MD / PDF）
+  const noteFileInput = $('noteFileInput');
+  const noteFileStatus = $('noteFileStatus');
+  if (window.pdfjsLib) {
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  }
+  $('noteFileBtn').onclick = () => noteFileInput.click();
+  noteFileInput.addEventListener('change', async e => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    noteFileStatus.textContent = `読み込み中: ${file.name} ...`;
+    try {
+      let extracted = '';
+      if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+        if (!window.pdfjsLib) throw new Error('PDF読み込みライブラリの取得に失敗しました。');
+        const arrayBuffer = await file.arrayBuffer();
+        const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        const maxPages = Math.min(pdf.numPages, 40); // 極端に大きいPDFでのフリーズ防止
+        const pages = [];
+        for (let i = 1; i <= maxPages; i++) {
+          const page = await pdf.getPage(i);
+          const content = await page.getTextContent();
+          const pageText = content.items.map(item => item.str).join(' ');
+          pages.push(`[p.${i}]\n${pageText}`);
+        }
+        extracted = pages.join('\n\n');
+        const note = pdf.numPages > maxPages ? `（全${pdf.numPages}ページ中、先頭${maxPages}ページを読み込み）` : `（全${pdf.numPages}ページ）`;
+        noteFileStatus.textContent = `✅ 読み込み完了: ${file.name} ${note}`;
+      } else {
+        extracted = await file.text();
+        noteFileStatus.textContent = `✅ 読み込み完了: ${file.name}`;
+      }
+
+      const header = `\n\n--- [添付ファイル: ${file.name}] ---\n`;
+      const ta = $('sharedFileInput');
+      ta.value = (ta.value.trim() ? ta.value.trim() + header : `--- [添付ファイル: ${file.name}] ---\n`) + extracted.trim();
+      ta.scrollTop = ta.scrollHeight;
+    } catch (err) {
+      noteFileStatus.textContent = `❌ 読み込みエラー: ${err.message || 'ファイル形式を確認してください'}`;
+    } finally {
+      noteFileInput.value = '';
+    }
+  });
+
+  $('fileClearBtn').onclick = () => {
+    $('sharedFileInput').value = '';
+    noteFileStatus.textContent = '※読み込んだ内容は下の「論文・資料」欄に入ります';
+    sharedFile = '';
+    localStorage.removeItem(STORAGE_KEY_FILE);
+    sync();
+  };
+
   $('noteClear').onclick = () => {
     $('sharedNoteInput').value = '';
+    $('sharedFileInput').value = '';
+    noteFileStatus.textContent = '※読み込んだ内容は下の「論文・資料」欄に入ります';
     sharedNote = '';
+    sharedFile = '';
     localStorage.removeItem(STORAGE_KEY_NOTE);
+    localStorage.removeItem(STORAGE_KEY_FILE);
     sync();
     closeNoteModal();
   };
   $('noteSave').onclick = () => {
     sharedNote = $('sharedNoteInput').value.trim();
+    sharedFile = $('sharedFileInput').value.trim();
     if (sharedNote) {
       localStorage.setItem(STORAGE_KEY_NOTE, sharedNote);
     } else {
       localStorage.removeItem(STORAGE_KEY_NOTE);
+    }
+    if (sharedFile) {
+      localStorage.setItem(STORAGE_KEY_FILE, sharedFile);
+    } else {
+      localStorage.removeItem(STORAGE_KEY_FILE);
     }
     sync();
     closeNoteModal();
@@ -467,12 +709,24 @@ textarea {
   // 章末チェック＆クイズボタン
   $('quizBtn').onclick = () => {
     if (busy) return;
-    if (!sharedNote && history.length === 0) {
+    if (!sharedNote && !sharedFile && history.length === 0) {
       openNoteModal();
       return;
     }
-    const quizPrompt = 'ここまでの章を読み終えました。「共有されている読書ノート」と「これまでの会話」を踏まえて、以下の2点をMarkdown形式で出力してください。\n1. **読書ノートの誤解・間違っている部分の指摘**（もし間違いや曖昧な点があれば優しく指摘。なければ褒めた上で補足）\n2. **理解度チェッククイズ**（内容の分量に応じた適切な問題数。問題と解答・解説を分けて出力）';
+    const quizPrompt = 'ここまでの章を読み終えました。「共有されている読書ノート」と「これまでの会話（および添付資料があればその内容）」を踏まえて、以下の2点をMarkdown形式で出力してください。\n1. **読書ノートの誤解・間違っている部分の指摘**（もし間違いや曖昧な点があれば優しく指摘。なければ褒めた上で補足）\n2. **理解度チェッククイズ**（内容の分量に応じた適切な問題数。問題と解答・解説を分けて出力）';
     sendMessage(quizPrompt, true);
+  };
+
+  // 論文の重要概念抽出ボタン（用語解説モード専用）
+  $('paperTermsBtn').onclick = () => {
+    if (busy) return;
+    if (!sharedFile) {
+      openNoteModal();
+      $('sharedFileInput').focus();
+      return;
+    }
+    const paperPrompt = '添付された論文・資料ファイルの内容をもとに、以下の2つのパートでNotionにそのまま貼り付けられる美しいMarkdown形式で出力してください。初学者にもわかる優しい言葉遣いで、必要な背景知識や前提知識も省略せずに丁寧に解説してください。\n\n## 1. 論文の主張・立場の位置付け\n- **中心的な問い（リサーチクエスチョン）**\n- **主な主張・結論**\n- **学術的・議論上の立場**（どのような前提やアプローチに立っているか、既存の考え方や対立する見解とどう関係しているか）\n\n## 2. 論文の重要キーワード・概念の抽出と解説\nこの論文を理解するうえで欠かせない重要概念を5〜8個抽出し、それぞれについて以下の構成で詳しく解説してください：\n### 用語名\n- **一言でいうと**\n- **前提となる背景知識**\n- **論文内での意味・役割**（この論文の主張を支えるためにどう使われているか）\n- **詳しい解説と身近なたとえ話**\n- **関連する概念**';
+    sendMessage(paperPrompt, 'paper');
   };
 
   input.addEventListener('input', () => {
@@ -497,7 +751,9 @@ textarea {
     const model = $('model').value.trim() || 'gpt-4o-mini';
 
     $('welcome').hidden = true;
-    const displayLabel = isQuiz ? '📝 章末チェック＆クイズを実行しました' : text;
+    const displayLabel = isQuiz === 'paper'
+      ? '📄 添付論文の位置付け＆重要概念を抽出しました'
+      : (isQuiz ? '📝 章末チェック＆クイズを実行しました' : text);
     add('user', displayLabel);
     if (typeof overrideText !== 'string') {
       input.value = '';
@@ -507,13 +763,14 @@ textarea {
     saveHistory();
     busy = true;
     sync();
-
     const loading = add('assistant', '考えています…');
-
-    // システムプロンプトに共有ノート・深掘り提案の指示を付与
+    // システムプロンプトに共有ノート・添付資料・深掘り提案の指示を付与
     let systemContent = currentSystem;
     if (sharedNote) {
       systemContent += `\n\n【ユーザーが共有しているNotionの読書ノート】\n${sharedNote}`;
+    }
+    if (sharedFile) {
+      systemContent += `\n\n【添付された論文・資料ファイル】\n${sharedFile}`;
     }
     if (currentMode === 'standard' && !isQuiz) {
       systemContent += `\n\n【重要】回答の最後に、ユーザーが内容をさらに深掘りするための具体的な質問案を3つ、必ず以下の形式で末尾に追加してください：\n---FOLLOWUPS---\n質問案1\n質問案2\n質問案3`;

@@ -53,6 +53,9 @@
         </svg>
       </button>
       <div id="moreMenu" class="hidden absolute right-0 mt-1.5 w-44 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-30">
+        <button id="openNotebookListBtn" type="button" class="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
+          ノート一覧・切替
+        </button>
         <button id="openShareBtn" type="button" class="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 flex items-center justify-between transition">
           <span>ノート・資料</span>
           <span id="shareMenuBadge" class="hidden w-2 h-2 rounded-full bg-emerald-500"></span>
@@ -209,6 +212,28 @@
     </div>
   </div>
 
+  <!-- モーダル4：ノート一覧・切替（ページごと履歴管理） -->
+  <div id="notebookModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs hidden items-center justify-center p-3 z-40">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[85vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+        <h2 class="text-base font-bold text-slate-900">読書ノート一覧</h2>
+        <button id="closeNotebookBtn" type="button" class="text-slate-400 hover:text-slate-600 text-xl leading-none px-1">&times;</button>
+      </div>
+      <div class="p-4 border-b border-slate-100 bg-slate-50 flex gap-2">
+        <input
+          id="newNotebookTitleInput"
+          type="text"
+          placeholder="新しいノート名（例：〇〇入門）"
+          class="flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+        />
+        <button id="createNotebookBtn" type="button" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 transition shrink-0">
+          新規作成
+        </button>
+      </div>
+      <div id="notebookListContainer" class="p-3 overflow-y-auto space-y-2 flex-1"></div>
+    </div>
+  </div>
+
   <script>
     // ストレージキー
     const STORAGE_KEYS = {
@@ -219,7 +244,9 @@
       history: 'reading_ai_history',
       note: 'reading_ai_note',
       fileText: 'reading_ai_file_text',
-      fileName: 'reading_ai_file_name'
+      fileName: 'reading_ai_file_name',
+      notebooks: 'reading_ai_notebooks',
+      activeNotebookId: 'reading_ai_active_notebook_id'
     };
 
     // デフォルトのシステムプロンプト
@@ -267,7 +294,9 @@
       history: [],
       sharedNote: '',
       sharedFile: '',
-      sharedFileName: ''
+      sharedFileName: '',
+      notebooks: [],
+      activeNotebookId: ''
     };
 
     // DOM要素
@@ -286,9 +315,9 @@
     const shareModal = document.getElementById('shareModal');
     const settingsModal = document.getElementById('settingsModal');
     const resetModal = document.getElementById('resetModal');
-
-    const sharedNoteInput = document.getElementById('sharedNoteInput');
-    const sharedFileInput = document.getElementById('sharedFileInput');
+    const notebookModal = document.getElementById('notebookModal');
+    const notebookListContainer = document.getElementById('notebookListContainer');
+    const newNotebookTitleInput = document.getElementById('newNotebookTitleInput');
     const fileUploadInput = document.getElementById('fileUploadInput');
     const fileNameLabel = document.getElementById('fileNameLabel');
 
@@ -430,6 +459,39 @@
     }
 
     // ストレージ読み書き
+    function getActiveNotebook() {
+      return state.notebooks.find(n => n.id === state.activeNotebookId) || null;
+    }
+
+    function saveNotebooks() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.notebooks, JSON.stringify(state.notebooks));
+        localStorage.setItem(STORAGE_KEYS.activeNotebookId, state.activeNotebookId);
+      } catch (e) {
+        console.error('ノート一覧の保存に失敗しました:', e);
+      }
+    }
+
+    function syncActiveNotebook() {
+      const nb = getActiveNotebook();
+      if (!nb) return;
+      nb.history = state.history;
+      nb.sharedNote = state.sharedNote;
+      nb.sharedFile = state.sharedFile;
+      nb.sharedFileName = state.sharedFileName;
+      nb.updatedAt = getNowTimestamp();
+      saveNotebooks();
+    }
+
+    function loadActiveNotebookIntoState() {
+      const nb = getActiveNotebook();
+      if (!nb) return;
+      state.history = Array.isArray(nb.history) ? nb.history : [];
+      state.sharedNote = nb.sharedNote || '';
+      state.sharedFile = nb.sharedFile || '';
+      state.sharedFileName = nb.sharedFileName || '';
+    }
+
     function loadState() {
       try {
         state.saveKey = localStorage.getItem(STORAGE_KEYS.saveKey) === 'true';
@@ -438,22 +500,54 @@
         }
         state.model = localStorage.getItem(STORAGE_KEYS.model) || 'gpt-4o-mini';
         state.mode = localStorage.getItem(STORAGE_KEYS.mode) || 'standard';
-        state.sharedNote = localStorage.getItem(STORAGE_KEYS.note) || '';
-        state.sharedFile = localStorage.getItem(STORAGE_KEYS.fileText) || '';
-        state.sharedFileName = localStorage.getItem(STORAGE_KEYS.fileName) || '';
-        const savedHistory = localStorage.getItem(STORAGE_KEYS.history);
-        state.history = savedHistory ? JSON.parse(savedHistory) : [];
+
+        const savedNotebooks = localStorage.getItem(STORAGE_KEYS.notebooks);
+        if (savedNotebooks) {
+          state.notebooks = JSON.parse(savedNotebooks);
+          state.activeNotebookId = localStorage.getItem(STORAGE_KEYS.activeNotebookId) || (state.notebooks[0]?.id || '');
+        } else {
+          // 旧データからの自動移行
+          const legacyHistory = localStorage.getItem(STORAGE_KEYS.history);
+          const defaultId = 'nb_' + Date.now();
+          state.notebooks = [{
+            id: defaultId,
+            title: 'デフォルトノート',
+            history: legacyHistory ? JSON.parse(legacyHistory) : [],
+            sharedNote: localStorage.getItem(STORAGE_KEYS.note) || '',
+            sharedFile: localStorage.getItem(STORAGE_KEYS.fileText) || '',
+            sharedFileName: localStorage.getItem(STORAGE_KEYS.fileName) || '',
+            updatedAt: getNowTimestamp()
+          }];
+          state.activeNotebookId = defaultId;
+          saveNotebooks();
+        }
+
+        if (state.notebooks.length === 0) {
+          const defaultId = 'nb_' + Date.now();
+          state.notebooks = [{
+            id: defaultId,
+            title: 'デフォルトノート',
+            history: [],
+            sharedNote: '',
+            sharedFile: '',
+            sharedFileName: '',
+            updatedAt: getNowTimestamp()
+          }];
+          state.activeNotebookId = defaultId;
+          saveNotebooks();
+        }
+
+        if (!state.notebooks.some(n => n.id === state.activeNotebookId)) {
+          state.activeNotebookId = state.notebooks[0].id;
+        }
+        loadActiveNotebookIntoState();
       } catch (e) {
         console.error('保存データの読み込みに失敗しました:', e);
       }
     }
 
     function saveHistory() {
-      try {
-        localStorage.setItem(STORAGE_KEYS.history, JSON.stringify(state.history));
-      } catch (e) {
-        console.error('履歴の保存に失敗しました:', e);
-      }
+      syncActiveNotebook();
     }
 
     function updateShareBadge() {
@@ -962,13 +1056,108 @@
     document.getElementById('saveShareBtn').addEventListener('click', () => {
       state.sharedNote = sharedNoteInput.value;
       state.sharedFile = sharedFileInput.value;
-      localStorage.setItem(STORAGE_KEYS.note, state.sharedNote);
-      localStorage.setItem(STORAGE_KEYS.fileText, state.sharedFile);
-      localStorage.setItem(STORAGE_KEYS.fileName, state.sharedFileName);
+      syncActiveNotebook();
       updateShareBadge();
       shareModal.classList.add('hidden');
       shareModal.classList.remove('flex');
       showToast('ノート・資料を保存しました');
+    });
+
+    // ノート一覧・切替モーダル
+    function renderNotebookList() {
+      notebookListContainer.innerHTML = '';
+      state.notebooks.forEach(nb => {
+        const isActive = nb.id === state.activeNotebookId;
+        const row = document.createElement('div');
+        row.className = `flex items-center justify-between gap-2 p-2.5 rounded-xl border transition ${
+          isActive
+            ? 'bg-indigo-50 border-indigo-300'
+            : 'bg-white border-slate-200 hover:bg-slate-50'
+        }`;
+
+        const infoBtn = document.createElement('button');
+        infoBtn.type = 'button';
+        infoBtn.className = 'flex-1 text-left min-w-0';
+        const count = Array.isArray(nb.history) ? nb.history.length : 0;
+        infoBtn.innerHTML = `
+          <div class="text-xs font-bold ${isActive ? 'text-indigo-700' : 'text-slate-800'} truncate">${escapeHtml(nb.title)}</div>
+          <div class="text-[10px] text-slate-400 mt-0.5">会話 ${count}件・更新 ${escapeHtml(nb.updatedAt || '')}</div>
+        `;
+        infoBtn.addEventListener('click', () => {
+          if (nb.id === state.activeNotebookId) {
+            notebookModal.classList.add('hidden');
+            notebookModal.classList.remove('flex');
+            return;
+          }
+          state.activeNotebookId = nb.id;
+          loadActiveNotebookIntoState();
+          saveNotebooks();
+          updateShareBadge();
+          renderAllMessages();
+          notebookModal.classList.add('hidden');
+          notebookModal.classList.remove('flex');
+          showToast(`「${nb.title}」に切り替えました`);
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'px-2 py-1 rounded-lg text-[10px] font-semibold text-rose-600 hover:bg-rose-50 transition shrink-0';
+        delBtn.textContent = '削除';
+        delBtn.addEventListener('click', e => {
+          e.stopPropagation();
+          if (state.notebooks.length <= 1) {
+            showToast('最後のノートは削除できません');
+            return;
+          }
+          state.notebooks = state.notebooks.filter(item => item.id !== nb.id);
+          if (state.activeNotebookId === nb.id) {
+            state.activeNotebookId = state.notebooks[0].id;
+            loadActiveNotebookIntoState();
+            updateShareBadge();
+            renderAllMessages();
+          }
+          saveNotebooks();
+          renderNotebookList();
+          showToast(`「${nb.title}」を削除しました`);
+        });
+
+        row.appendChild(infoBtn);
+        row.appendChild(delBtn);
+        notebookListContainer.appendChild(row);
+      });
+    }
+
+    document.getElementById('openNotebookListBtn').addEventListener('click', () => {
+      closeMoreMenu();
+      renderNotebookList();
+      notebookModal.classList.remove('hidden');
+      notebookModal.classList.add('flex');
+    });
+    document.getElementById('closeNotebookBtn').addEventListener('click', () => {
+      notebookModal.classList.add('hidden');
+      notebookModal.classList.remove('flex');
+    });
+    document.getElementById('createNotebookBtn').addEventListener('click', () => {
+      const title = newNotebookTitleInput.value.trim() || `ノート ${state.notebooks.length + 1}`;
+      const newId = 'nb_' + Date.now();
+      const newNb = {
+        id: newId,
+        title,
+        history: [],
+        sharedNote: '',
+        sharedFile: '',
+        sharedFileName: '',
+        updatedAt: getNowTimestamp()
+      };
+      state.notebooks.unshift(newNb);
+      state.activeNotebookId = newId;
+      loadActiveNotebookIntoState();
+      saveNotebooks();
+      newNotebookTitleInput.value = '';
+      updateShareBadge();
+      renderAllMessages();
+      renderNotebookList();
+      showToast(`「${title}」を作成しました`);
     });
 
     // 設定モーダル

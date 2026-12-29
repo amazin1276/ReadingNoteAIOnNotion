@@ -285,6 +285,42 @@
     </div>
   </div>
 
+  <!-- モーダル6：NotionページURLの紐づけ・編集 -->
+  <div id="notionUrlModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs hidden items-center justify-center p-3 z-50">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+        <h2 id="notionUrlModalTitle" class="text-base font-bold text-slate-900">NotionページURLを設定</h2>
+        <button id="closeNotionUrlModalBtn" type="button" class="text-slate-400 hover:text-slate-600 text-xl leading-none px-1">&times;</button>
+      </div>
+      <div class="p-5 space-y-3">
+        <p id="notionUrlModalDesc" class="text-xs text-slate-600 leading-relaxed">
+          この読書ノート専用のNotionページURLを入力すると、対話履歴をページと紐づけて管理できます。
+        </p>
+        <div class="space-y-1">
+          <label for="notionUrlModalInput" class="block text-xs font-bold text-slate-700">NotionページURL</label>
+          <input
+            id="notionUrlModalInput"
+            type="url"
+            placeholder="https://app.notion.com/p/..."
+            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+          <p id="notionUrlModalCurrentId" class="text-[10px] text-slate-400 truncate"></p>
+        </div>
+      </div>
+      <div class="px-5 py-3 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
+        <button id="skipNotionUrlBtn" type="button" class="hidden px-3.5 py-2 rounded-xl bg-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-300 transition">
+          スキップして送信
+        </button>
+        <button id="clearNotionUrlBtn" type="button" class="hidden px-3.5 py-2 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 text-xs font-semibold hover:bg-rose-100 transition">
+          紐づけ解除
+        </button>
+        <button id="saveNotionUrlModalBtn" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 transition">
+          保存
+        </button>
+      </div>
+    </div>
+  </div>
+
   <script>
     // ストレージキー
     const STORAGE_KEYS = {
@@ -382,6 +418,38 @@
     const fileUploadInput = document.getElementById('fileUploadInput');
     const fileNameLabel = document.getElementById('fileNameLabel');
     const newNotebookTitleInput = document.getElementById('newNotebookTitleInput');
+    const notionUrlModal = document.getElementById('notionUrlModal');
+    const notionUrlModalTitle = document.getElementById('notionUrlModalTitle');
+    const notionUrlModalDesc = document.getElementById('notionUrlModalDesc');
+    const notionUrlModalInput = document.getElementById('notionUrlModalInput');
+    const notionUrlModalCurrentId = document.getElementById('notionUrlModalCurrentId');
+    const skipNotionUrlBtn = document.getElementById('skipNotionUrlBtn');
+    const clearNotionUrlBtn = document.getElementById('clearNotionUrlBtn');
+    const saveNotionUrlModalBtn = document.getElementById('saveNotionUrlModalBtn');
+    let editingNotionNotebookId = '';
+    let pendingMessageAfterUrl = null;
+    let pendingModeAfterUrl = null;
+
+    // Notion URLから32桁のページIDを抽出
+    function extractNotionPageId(rawUrl) {
+      if (!rawUrl || !rawUrl.trim()) return '';
+      const trimmed = rawUrl.trim();
+      try {
+        const u = new URL(trimmed);
+        const refP = u.searchParams.get('p');
+        if (refP && /^[0-9a-f]{32}$/i.test(refP)) {
+          return refP.toLowerCase();
+        }
+        const pathMatch = u.pathname.match(/([0-9a-f]{32})/i);
+        if (pathMatch) {
+          return pathMatch[1].toLowerCase();
+        }
+      } catch (_) {
+        const fallbackMatch = trimmed.match(/([0-9a-f]{32})/i);
+        if (fallbackMatch) return fallbackMatch[1].toLowerCase();
+      }
+      return '';
+    }
 
     // ユーティリティ
     function getNowTimestamp() {
@@ -403,6 +471,29 @@
         toast.classList.remove('opacity-100');
         toast.classList.add('opacity-0');
       }, 2400);
+    }
+
+    function fallbackCopyText(text, successMsg = 'コピーしました') {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        ta.style.pointerEvents = 'none';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        const copied = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (copied) {
+          showToast(successMsg);
+        } else {
+          showToast('自動コピーに失敗しました。URLを手動でコピーしてください');
+        }
+      } catch (e) {
+        console.error('コピーに失敗しました:', e);
+        showToast('自動コピーに失敗しました');
+      }
     }
 
     function closeMoreMenu() {
@@ -627,26 +718,25 @@
 
         // ?notebook= が無い場合、埋め込み元(Notion)のURL(document.referrer)からページIDを自動抽出
         if (!paramNotebook && document.referrer) {
-          try {
-            const refUrl = new URL(document.referrer);
-            const refP = refUrl.searchParams.get('p');
-            const pathMatch = refUrl.pathname.match(/([0-9a-f]{32})/i);
-            const notionId = (refP && /^[0-9a-f]{32}$/i.test(refP))
-              ? refP
-              : (pathMatch ? pathMatch[1] : '');
-            if (notionId) {
-              paramNotebook = 'notion_' + notionId.toLowerCase();
-            }
-          } catch (_) {}
+          const notionId = extractNotionPageId(document.referrer);
+          if (notionId) {
+            paramNotebook = 'notion_' + notionId;
+          }
         }
 
         if (paramNotebook) {
           state.urlLockedNotebook = paramNotebook;
-          let target = state.notebooks.find(n => n.id === paramNotebook || n.title === paramNotebook);
+          const cleanId = paramNotebook.replace(/^notion_/, '');
+          let target = state.notebooks.find(n =>
+            n.id === paramNotebook ||
+            n.title === paramNotebook ||
+            (n.notionPageId && n.notionPageId.toLowerCase() === cleanId.toLowerCase())
+          );
           if (!target) {
             target = {
               id: paramNotebook,
               title: paramNotebook,
+              notionPageId: paramNotebook.startsWith('notion_') ? cleanId : '',
               history: [],
               sharedNote: '',
               sharedFile: '',
@@ -928,13 +1018,22 @@
     }
 
     // API送信（ストリーミング対応・思考プロセス先行表示）
-    async function sendMessage(text, modeOverride = null) {
+    async function sendMessage(text, modeOverride = null, skipUrlCheck = false) {
       const content = text.trim();
       if (!content) return;
 
       if (!state.apiKey) {
         showToast('先に右上のメニュー「設定」からAPIキーを入力してください');
         openSettingsModal();
+        return;
+      }
+
+      // 現在のノートにNotionページURLが未設定の場合、送信前に入力モーダルを表示
+      const activeNb = getActiveNotebook();
+      if (!skipUrlCheck && activeNb && !activeNb.notionPageId) {
+        pendingMessageAfterUrl = content;
+        pendingModeAfterUrl = modeOverride;
+        openNotionUrlModal(activeNb.id, true);
         return;
       }
 
@@ -1443,9 +1542,10 @@
         infoBtn.type = 'button';
         infoBtn.className = 'flex-1 text-left min-w-0';
         const count = Array.isArray(nb.history) ? nb.history.length : 0;
+        const linkedBadge = nb.notionPageId ? '・Notion紐づけ済' : '';
         infoBtn.innerHTML = `
           <div class="text-xs font-bold ${isActive ? 'text-indigo-700' : 'text-slate-800'} truncate">${escapeHtml(nb.title)}</div>
-          <div class="text-[10px] text-slate-400 mt-0.5">会話 ${count}件・更新 ${escapeHtml(nb.updatedAt || '')}</div>
+          <div class="text-[10px] text-slate-400 mt-0.5">会話 ${count}件・更新 ${escapeHtml(nb.updatedAt || '')}${linkedBadge}</div>
         `;
         infoBtn.addEventListener('click', () => {
           if (nb.id === state.activeNotebookId) {
@@ -1474,7 +1574,8 @@
         copyUrlBtn.addEventListener('click', e => {
           e.stopPropagation();
           const url = new URL(window.location.href);
-          url.searchParams.set('notebook', nb.id);
+          const lockParam = nb.notionPageId ? ('notion_' + nb.notionPageId) : nb.id;
+          url.searchParams.set('notebook', lockParam);
           const shareUrl = url.toString();
           if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(shareUrl)
@@ -1485,6 +1586,16 @@
           }
         });
 
+        const editUrlBtn = document.createElement('button');
+        editUrlBtn.type = 'button';
+        editUrlBtn.className = 'px-2 py-1 rounded-lg text-[10px] font-semibold text-slate-600 hover:bg-slate-200 transition shrink-0';
+        editUrlBtn.textContent = 'URL編集';
+        editUrlBtn.title = 'このノートのNotionページURLを変更';
+        editUrlBtn.addEventListener('click', e => {
+          e.stopPropagation();
+          openNotionUrlModal(nb.id, false);
+        });
+
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
         delBtn.className = 'px-2 py-1 rounded-lg text-[10px] font-semibold text-rose-600 hover:bg-rose-50 transition shrink-0';
@@ -1492,7 +1603,7 @@
         delBtn.addEventListener('click', e => {
           e.stopPropagation();
           if (state.notebooks.length <= 1) {
-            showToast('最後のノートは削除できません');
+            showToast('最後の1冊は削除できません');
             return;
           }
           state.notebooks = state.notebooks.filter(item => item.id !== nb.id);
@@ -1511,27 +1622,99 @@
         });
 
         row.appendChild(infoBtn);
-        row.appendChild(copyUrlBtn);
+        row.appendChild(editUrlBtn);
         row.appendChild(delBtn);
         notebookListContainer.appendChild(row);
       });
     }
 
-    function fallbackCopyText(text, successMsg) {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      try {
-        document.execCommand('copy');
-        showToast(successMsg);
-      } catch (_) {
-        showToast('URLのコピーに失敗しました');
-      }
-      document.body.removeChild(ta);
+    // NotionページURL設定・編集モーダル
+    function openNotionUrlModal(notebookId, isFromSend = false) {
+      const nb = state.notebooks.find(item => item.id === notebookId);
+      if (!nb) return;
+      editingNotionNotebookId = nb.id;
+      notionUrlModalTitle.textContent = isFromSend
+        ? 'NotionページURLを設定'
+        : `「${nb.title}」のURLを編集`;
+      notionUrlModalDesc.textContent = isFromSend
+        ? 'このノートにはまだNotionページURLが設定されていません。URLを貼り付けて紐づけてから送信しますか？'
+        : 'この読書ノートに紐づけるNotionページURLを入力または変更できます。';
+      notionUrlModalInput.value = nb.notionUrl || '';
+      notionUrlModalCurrentId.textContent = nb.notionPageId
+        ? `現在のページID: ${nb.notionPageId}`
+        : '未設定';
+      skipNotionUrlBtn.classList.toggle('hidden', !isFromSend);
+      clearNotionUrlBtn.classList.toggle('hidden', isFromSend || !nb.notionPageId);
+      saveNotionUrlModalBtn.textContent = isFromSend ? '保存して送信' : '保存';
+      notionUrlModal.classList.remove('hidden');
+      notionUrlModal.classList.add('flex');
+      setTimeout(() => notionUrlModalInput.focus(), 50);
     }
+
+    function closeNotionUrlModal() {
+      notionUrlModal.classList.add('hidden');
+      notionUrlModal.classList.remove('flex');
+      editingNotionNotebookId = '';
+    }
+
+    document.getElementById('closeNotionUrlModalBtn').addEventListener('click', () => {
+      pendingMessageAfterUrl = null;
+      pendingModeAfterUrl = null;
+      closeNotionUrlModal();
+    });
+
+    skipNotionUrlBtn.addEventListener('click', () => {
+      const msg = pendingMessageAfterUrl;
+      const mode = pendingModeAfterUrl;
+      pendingMessageAfterUrl = null;
+      pendingModeAfterUrl = null;
+      closeNotionUrlModal();
+      if (msg) sendMessage(msg, mode, true);
+    });
+
+    clearNotionUrlBtn.addEventListener('click', () => {
+      const nb = state.notebooks.find(item => item.id === editingNotionNotebookId);
+      if (!nb) return;
+      nb.notionUrl = '';
+      nb.notionPageId = '';
+      saveNotebooks();
+      renderNotebookList();
+      closeNotionUrlModal();
+      showToast(`「${nb.title}」のNotion URLを解除しました`);
+    });
+
+    saveNotionUrlModalBtn.addEventListener('click', () => {
+      const nb = state.notebooks.find(item => item.id === editingNotionNotebookId);
+      if (!nb) return;
+      const rawUrl = notionUrlModalInput.value.trim();
+      if (!rawUrl) {
+        showToast('NotionのページURLを入力してください');
+        return;
+      }
+      const pageId = extractNotionPageId(rawUrl);
+      if (!pageId) {
+        showToast('URLからNotionのページID（32桁の英数字）を読み取れませんでした');
+        return;
+      }
+      state.notebooks.forEach(item => {
+        if (item.id !== nb.id && item.notionPageId === pageId) {
+          item.notionPageId = '';
+          item.notionUrl = '';
+        }
+      });
+      nb.notionUrl = rawUrl;
+      nb.notionPageId = pageId;
+      saveNotebooks();
+      renderNotebookList();
+      showToast(`「${nb.title}」をNotionページと紐づけました`);
+
+      const msg = pendingMessageAfterUrl;
+      const mode = pendingModeAfterUrl;
+      pendingMessageAfterUrl = null;
+      pendingModeAfterUrl = null;
+      closeNotionUrlModal();
+      if (msg) sendMessage(msg, mode, true);
+    });
 
     document.getElementById('openNotebookListBtn').addEventListener('click', () => {
       closeMoreMenu();

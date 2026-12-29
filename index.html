@@ -39,12 +39,12 @@
         </svg>
       </button>
       <div id="moreMenu" class="hidden absolute left-0 mt-1.5 w-44 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-30">
-        <button id="openNotebookListBtn" type="button" class="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
-          ノート一覧
-        </button>
         <button id="openShareBtn" type="button" class="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 flex items-center justify-between transition">
           <span>アップロード</span>
           <span id="shareMenuBadge" class="hidden w-2 h-2 rounded-full bg-emerald-500"></span>
+        </button>
+        <button id="openBackupBtn" type="button" class="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
+          バックアップ
         </button>
         <button id="openResetBtn" type="button" class="w-full text-left px-3.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 transition">
           リセット
@@ -76,7 +76,7 @@
     </div>
 
     <!-- 現在開いているノート名 -->
-    <div id="activeNotebookLabel" class="ml-auto text-xs font-medium text-slate-500 truncate max-w-[140px] sm:max-w-[220px] pl-2" title=""></div>
+    <button id="activeNotebookLabel" type="button" class="hidden sm:inline ml-auto text-xs font-medium text-slate-400 hover:text-indigo-600 truncate max-w-[180px] pl-2 transition cursor-pointer" title="ノート一覧を開く"></button>
   </nav>
 
   <!-- チャット表示エリア -->
@@ -239,31 +239,66 @@
         </button>
       </div>
       <div id="notebookListContainer" class="p-3 overflow-y-auto space-y-2 flex-1"></div>
-      <div class="px-4 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
-        <span class="text-[11px] text-slate-500">全データのバックアップ</span>
-        <div class="flex items-center gap-1.5">
-          <button id="exportBackupBtn" type="button" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-100 transition">
+    </div>
+  </div>
+
+  <!-- モーダル：データのバックアップ（メニューから表示） -->
+  <div id="backupModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs hidden items-center justify-center p-3 z-40">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+        <h2 class="text-base font-bold text-slate-900">データのバックアップ</h2>
+        <button id="closeBackupModalBtn" type="button" class="text-slate-400 hover:text-slate-600 text-xl leading-none px-1">&times;</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <p class="text-xs text-slate-600 leading-relaxed">
+          すべての読書ノート・対話履歴・共有ノート・添付ファイルを保存または復元できます。
+        </p>
+        <!-- 保存先ファイル名・上書き先ファイルの設定 -->
+        <div class="space-y-1.5 bg-slate-50 border border-slate-200 rounded-xl p-3">
+          <label for="backupFilenameInput" class="block text-[11px] font-bold text-slate-700">保存先ファイル名（または上書き先）</label>
+          <div class="flex gap-2">
+            <input
+              id="backupFilenameInput"
+              type="text"
+              placeholder="reading_ai_backup.json"
+              class="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+            <button id="pickBackupFileBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-[11px] font-semibold hover:bg-slate-100 transition shrink-0" title="PC上のファイルを選んで上書き保存先に指定">
+              上書き先を選択
+            </button>
+          </div>
+          <p id="backupFilePathStatus" class="text-[10px] text-slate-500 truncate">
+            ※未選択時は通常のダウンロード／JSONコピーになります
+          </p>
+          <p class="text-[10px] text-amber-700 leading-relaxed pt-1">
+            ※Notion埋め込み内では制限により直接上書きできません。
+            <a id="openInNewTabLink" href="#" target="_blank" rel="noopener noreferrer" class="underline font-bold hover:text-amber-900">別タブで開く</a>
+            と通常ブラウザから上書き保存できます。
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="exportBackupBtn" type="button" class="px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-100 transition">
             保存(Export)
           </button>
-          <button id="copyBackupBtn" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold hover:bg-emerald-100 transition" title="Notion内でダウンロードできない場合にJSONをコピー">
+          <button id="copyBackupBtn" type="button" class="px-3.5 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold hover:bg-emerald-100 transition" title="Notion内でダウンロードできない場合にJSONをコピー">
             JSONコピー
           </button>
-          <label for="importBackupInput" class="px-3 py-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-semibold hover:bg-indigo-100 transition cursor-pointer">
+          <label for="importBackupInput" class="px-3.5 py-2 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-semibold hover:bg-indigo-100 transition cursor-pointer">
             復元(Import)
           </label>
           <input id="importBackupInput" type="file" accept=".json,application/json" class="hidden" />
         </div>
-      </div>
-      <!-- Notion上でファイル保存がブロックされた場合の手動コピー／貼り付けエリア -->
-      <div id="backupTextAreaWrap" class="hidden px-4 py-3 border-t border-slate-200 bg-white space-y-2">
-        <div class="flex items-center justify-between">
-          <span class="text-[11px] font-bold text-slate-700">バックアップ用JSON（Notion用コピー／復元）</span>
-          <button id="closeBackupTextBtn" type="button" class="text-[11px] text-slate-400 hover:text-slate-600">閉じる</button>
-        </div>
-        <textarea id="backupJsonTextarea" rows="4" class="w-full rounded-lg border border-slate-300 p-2 text-[10px] font-mono bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="ここにバックアップJSONが表示されます。復元したいJSONを貼り付けて下のボタンを押すこともできます。"></textarea>
-        <div class="flex justify-end gap-2">
-          <button id="selectAllBackupBtn" type="button" class="px-3 py-1 rounded-lg bg-slate-100 border border-slate-300 text-slate-700 text-[11px] font-semibold hover:bg-slate-200 transition">全選択</button>
-          <button id="applyBackupJsonBtn" type="button" class="px-3 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-semibold hover:bg-indigo-700 transition">このJSONから復元</button>
+        <!-- Notion上でファイル保存がブロックされた場合の手動コピー／貼り付けエリア -->
+        <div id="backupTextAreaWrap" class="hidden pt-3 border-t border-slate-200 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold text-slate-700">バックアップ用JSON（手動コピー／復元）</span>
+            <button id="closeBackupTextBtn" type="button" class="text-[11px] text-slate-400 hover:text-slate-600">閉じる</button>
+          </div>
+          <textarea id="backupJsonTextarea" rows="5" class="w-full rounded-lg border border-slate-300 p-2 text-[10px] font-mono bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="ここにバックアップJSONが表示されます。復元したいJSONを貼り付けて下のボタンを押すこともできます。"></textarea>
+          <div class="flex justify-end gap-2">
+            <button id="selectAllBackupBtn" type="button" class="px-3 py-1 rounded-lg bg-slate-100 border border-slate-300 text-slate-700 text-[11px] font-semibold hover:bg-slate-200 transition">全選択</button>
+            <button id="applyBackupJsonBtn" type="button" class="px-3 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-semibold hover:bg-indigo-700 transition">このJSONから復元</button>
+          </div>
         </div>
       </div>
     </div>
@@ -333,7 +368,8 @@
       fileText: 'reading_ai_file_text',
       fileName: 'reading_ai_file_name',
       notebooks: 'reading_ai_notebooks',
-      activeNotebookId: 'reading_ai_active_notebook_id'
+      activeNotebookId: 'reading_ai_active_notebook_id',
+      backupFilename: 'reading_ai_backup_filename'
     };
 
     // デフォルトのシステムプロンプト
@@ -405,6 +441,10 @@
     const settingsModal = document.getElementById('settingsModal');
     const resetModal = document.getElementById('resetModal');
     const notebookModal = document.getElementById('notebookModal');
+    const backupModal = document.getElementById('backupModal');
+    const backupFilenameInput = document.getElementById('backupFilenameInput');
+    const backupFilePathStatus = document.getElementById('backupFilePathStatus');
+    let backupFileHandle = null;
     const mindmapModal = document.getElementById('mindmapModal');
     const mindmapContainer = document.getElementById('mindmapContainer');
     const notebookListContainer = document.getElementById('notebookListContainer');
@@ -796,10 +836,31 @@
 
     function updateActiveNotebookLabel() {
       const nb = getActiveNotebook();
-      const title = nb ? nb.title : '';
-      activeNotebookLabel.textContent = title;
-      activeNotebookLabel.title = title;
+      activeNotebookLabel.textContent = nb ? nb.title : '';
     }
+
+    function openNotebookModal() {
+      renderNotebookList();
+      // 現在のURL固定状態を確認できるように表示
+      let statusEl = document.getElementById('notebookLockStatus');
+      if (!statusEl) {
+        statusEl = document.createElement('div');
+        statusEl.id = 'notebookLockStatus';
+        statusEl.className = 'px-4 py-2 text-[11px] bg-amber-50 border-b border-amber-200 text-amber-800';
+        notebookListContainer.parentNode.insertBefore(statusEl, notebookListContainer);
+      }
+      if (state.urlLockedNotebook) {
+        statusEl.textContent = `このページは「${state.urlLockedNotebook}」に固定されています。`;
+      } else {
+        statusEl.textContent = 'このページは未固定です。各ノートの「URL編集」からNotionページURLを紐づけることができます。';
+      }
+      notebookModal.classList.remove('hidden');
+      notebookModal.classList.add('flex');
+    }
+
+    activeNotebookLabel.addEventListener('click', () => {
+      openNotebookModal();
+    });
 
     function updateModeUI() {
       document.querySelectorAll('.mode-btn').forEach(btn => {
@@ -951,9 +1012,11 @@
     function renderAllMessages() {
       chatContainer.innerHTML = '';
       if (state.history.length === 0) {
+        const activeNb = getActiveNotebook();
+        const displayTitle = activeNb ? activeNb.title : '読書パートナーAI';
         const empty = document.createElement('div');
         empty.className = 'h-full flex flex-col items-center justify-center text-center text-slate-400 text-xs space-y-2 py-12';
-        empty.innerHTML = '<p class="font-semibold text-slate-500 text-sm">読書パートナーAI</p><p>気になる用語や文章、議論したいテーマを入力して送信してください。</p>';
+        empty.innerHTML = `<p class="font-semibold text-slate-500 text-sm">${escapeHtml(displayTitle)}</p><p>気になる用語や文章、議論したいテーマを入力して送信してください。</p>`;
         chatContainer.appendChild(empty);
         return;
       }
@@ -1534,7 +1597,7 @@
         const row = document.createElement('div');
         row.className = `flex items-center justify-between gap-2 p-2.5 rounded-xl border transition ${
           isActive
-            ? 'bg-indigo-50 border-indigo-300'
+            ? 'bg-indigo-50 border-indigo-300 ring-1 ring-indigo-200'
             : 'bg-white border-slate-200 hover:bg-slate-50'
         }`;
 
@@ -1716,25 +1779,6 @@
       if (msg) sendMessage(msg, mode, true);
     });
 
-    document.getElementById('openNotebookListBtn').addEventListener('click', () => {
-      closeMoreMenu();
-      renderNotebookList();
-      // 現在のURL固定状態を確認できるように表示
-      let statusEl = document.getElementById('notebookLockStatus');
-      if (!statusEl) {
-        statusEl = document.createElement('div');
-        statusEl.id = 'notebookLockStatus';
-        statusEl.className = 'px-4 py-2 text-[11px] bg-amber-50 border-b border-amber-200 text-amber-800';
-        notebookListContainer.parentNode.insertBefore(statusEl, notebookListContainer);
-      }
-      if (state.urlLockedNotebook) {
-        statusEl.textContent = `このページは「${state.urlLockedNotebook}」に固定されています。`;
-      } else {
-        statusEl.textContent = 'このページは未固定です。各ノートの「URLコピー」で取得した ?notebook=... 付きのURLをNotionに埋め込むとページごとに固定されます。';
-      }
-      notebookModal.classList.remove('hidden');
-      notebookModal.classList.add('flex');
-    });
     document.getElementById('closeNotebookBtn').addEventListener('click', () => {
       notebookModal.classList.add('hidden');
       notebookModal.classList.remove('flex');
@@ -1768,23 +1812,86 @@
     // 全データのバックアップ保存（JSONエクスポート）
     function getBackupJsonString() {
       syncActiveNotebook();
-      const backupData = {
+      const payload = {
         version: 1,
-        exportedAt: getNowTimestamp(),
+        exportedAt: new Date().toISOString(),
         activeNotebookId: state.activeNotebookId,
         notebooks: state.notebooks
       };
-      return JSON.stringify(backupData, null, 2);
+      return JSON.stringify(payload, null, 2);
     }
 
-    document.getElementById('exportBackupBtn').addEventListener('click', () => {
+    function openBackupModal() {
+      const savedName = localStorage.getItem(STORAGE_KEYS.backupFilename) || 'reading_ai_backup.json';
+      backupFilenameInput.value = savedName;
+      const openLink = document.getElementById('openInNewTabLink');
+      if (openLink) openLink.href = window.location.href;
+      backupFilePathStatus.textContent = backupFileHandle
+        ? `上書き先: ${backupFileHandle.name}`
+        : '※未選択時は通常のダウンロード／JSONコピーになります';
+      backupModal.classList.remove('hidden');
+      backupModal.classList.add('flex');
+    }
+    backupFilenameInput.addEventListener('change', () => {
+      const val = backupFilenameInput.value.trim() || 'reading_ai_backup.json';
+      localStorage.setItem(STORAGE_KEYS.backupFilename, val);
+    });
+    document.getElementById('pickBackupFileBtn').addEventListener('click', async () => {
+      if (!window.showSaveFilePicker) {
+        showToast('お使いの環境（またはNotion埋め込み内）では上書き先の直接指定に対応していません');
+        return;
+      }
+      try {
+        const suggestedName = backupFilenameInput.value.trim() || 'reading_ai_backup.json';
+        backupFileHandle = await window.showSaveFilePicker({
+          suggestedName,
+          types: [{
+            description: 'JSONバックアップファイル',
+            accept: { 'application/json': ['.json'] }
+          }]
+        });
+        backupFilenameInput.value = backupFileHandle.name;
+        localStorage.setItem(STORAGE_KEYS.backupFilename, backupFileHandle.name);
+        backupFilePathStatus.textContent = `上書き先: ${backupFileHandle.name}`;
+        showToast(`上書き先を「${backupFileHandle.name}」に設定しました`);
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          showToast('上書き先の指定に失敗しました（埋め込み制限の可能性があります）');
+        }
+      }
+    });
+    document.getElementById('openBackupBtn').addEventListener('click', () => {
+      closeMoreMenu();
+      openBackupModal();
+    });
+    document.getElementById('closeBackupModalBtn').addEventListener('click', () => {
+      backupModal.classList.add('hidden');
+      backupModal.classList.remove('flex');
+    });
+    document.getElementById('exportBackupBtn').addEventListener('click', async () => {
       try {
         const jsonStr = getBackupJsonString();
+        const filename = (backupFilenameInput.value.trim() || 'reading_ai_backup.json').replace(/\.json$/i, '') + '.json';
+        localStorage.setItem(STORAGE_KEYS.backupFilename, filename);
+
+        // 上書き先ファイルが選択されている場合は直接上書き保存
+        if (backupFileHandle && backupFileHandle.createWritable) {
+          try {
+            const writable = await backupFileHandle.createWritable();
+            await writable.write(jsonStr);
+            await writable.close();
+            showToast(`「${backupFileHandle.name}」に上書き保存しました`);
+            return;
+          } catch (writeErr) {
+            console.warn('上書き保存に失敗したため通常保存にフォールバック:', writeErr);
+          }
+        }
+
         const blob = new Blob([jsonStr], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `reading_ai_backup_${new Date().toISOString().slice(0, 10)}.json`;
+        a.download = filename;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);

@@ -262,6 +262,7 @@
         </div>
         <textarea id="backupJsonTextarea" rows="4" class="w-full rounded-lg border border-slate-300 p-2 text-[10px] font-mono bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="ここにバックアップJSONが表示されます。復元したいJSONを貼り付けて下のボタンを押すこともできます。"></textarea>
         <div class="flex justify-end gap-2">
+          <button id="selectAllBackupBtn" type="button" class="px-3 py-1 rounded-lg bg-slate-100 border border-slate-300 text-slate-700 text-[11px] font-semibold hover:bg-slate-200 transition">全選択</button>
           <button id="applyBackupJsonBtn" type="button" class="px-3 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-semibold hover:bg-indigo-700 transition">このJSONから復元</button>
         </div>
       </div>
@@ -619,10 +620,10 @@
           state.activeNotebookId = defaultId;
           saveNotebooks();
         }
-
-        // URLパラメータ（?notebook=〇〇）によるページ専用ノートの固定・自動作成
+        // URLパラメータ（?notebook=〇〇）またはハッシュ（#notebook=〇〇）によるページ専用ノートの固定・自動作成
         const urlParams = new URLSearchParams(window.location.search);
-        let paramNotebook = (urlParams.get('notebook') || '').trim();
+        const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+        let paramNotebook = (urlParams.get('notebook') || hashParams.get('notebook') || '').trim();
 
         // ?notebook= が無い場合、埋め込み元(Notion)のURL(document.referrer)からページIDを自動抽出
         if (!paramNotebook && document.referrer) {
@@ -1535,6 +1536,19 @@
     document.getElementById('openNotebookListBtn').addEventListener('click', () => {
       closeMoreMenu();
       renderNotebookList();
+      // 現在のURL固定状態を確認できるように表示
+      let statusEl = document.getElementById('notebookLockStatus');
+      if (!statusEl) {
+        statusEl = document.createElement('div');
+        statusEl.id = 'notebookLockStatus';
+        statusEl.className = 'px-4 py-2 text-[11px] bg-amber-50 border-b border-amber-200 text-amber-800';
+        notebookListContainer.parentNode.insertBefore(statusEl, notebookListContainer);
+      }
+      if (state.urlLockedNotebook) {
+        statusEl.textContent = `このページは「${state.urlLockedNotebook}」に固定されています。`;
+      } else {
+        statusEl.textContent = 'このページは未固定です。各ノートの「URLコピー」で取得した ?notebook=... 付きのURLをNotionに埋め込むとページごとに固定されます。';
+      }
       notebookModal.classList.remove('hidden');
       notebookModal.classList.add('flex');
     });
@@ -1586,26 +1600,29 @@
         const blob = new Blob([jsonStr], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
-        const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
         a.href = url;
-        a.download = `reading_ai_backup_${dateStr}.json`;
+        a.download = `reading_ai_backup_${new Date().toISOString().slice(0, 10)}.json`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
-        // Notion上でダウンロードがブロックされる場合に備えてテキストエリアにも表示
+
+        // Notion上でダウンロードがブロックされる場合に備えて手動コピー枠も表示
         const wrap = document.getElementById('backupTextAreaWrap');
         const ta = document.getElementById('backupJsonTextarea');
         ta.value = jsonStr;
         wrap.classList.remove('hidden');
-        showToast('保存を実行しました（DLされない場合は「JSONコピー」をお使いください）');
+        ta.focus();
+        ta.select();
+        ta.setSelectionRange(0, jsonStr.length);
+        showToast('保存を試みました。ダウンロードできない場合は下を Ctrl+C (Cmd+C) でコピーしてください');
       } catch (e) {
         console.error('エクスポート失敗:', e);
-        showToast('バックアップの保存に失敗しました');
+        showToast('バックアップの作成に失敗しました');
       }
     });
 
-    // Notion埋め込み用：バックアップJSONをクリップボードにコピー
+    // Notion埋め込み用：バックアップJSONを表示して全選択（手動Ctrl+C / Cmd+C対応）
     document.getElementById('copyBackupBtn').addEventListener('click', () => {
       try {
         const jsonStr = getBackupJsonString();
@@ -1613,11 +1630,30 @@
         const ta = document.getElementById('backupJsonTextarea');
         ta.value = jsonStr;
         wrap.classList.remove('hidden');
-        fallbackCopyText(jsonStr, 'バックアップJSONをコピーしました！メモ等に保存してください');
+        ta.focus();
+        ta.select();
+        ta.setSelectionRange(0, jsonStr.length);
+        let copied = false;
+        try {
+          copied = document.execCommand('copy');
+        } catch (_) {}
+        if (copied) {
+          showToast('コピーしました！うまく貼れない場合は Ctrl+C (Cmd+C) を押してください');
+        } else {
+          showToast('テキストを全選択しました。Ctrl+C (MacはCmd+C) でコピーしてください');
+        }
       } catch (e) {
         console.error('コピー失敗:', e);
         showToast('JSONの生成に失敗しました');
       }
+    });
+
+    document.getElementById('selectAllBackupBtn').addEventListener('click', () => {
+      const ta = document.getElementById('backupJsonTextarea');
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0, ta.value.length);
+      showToast('全選択しました。Ctrl+C (MacはCmd+C) でコピーしてください');
     });
 
     document.getElementById('closeBackupTextBtn').addEventListener('click', () => {

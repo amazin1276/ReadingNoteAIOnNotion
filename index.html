@@ -39,6 +39,9 @@
         </svg>
       </button>
       <div id="moreMenu" class="hidden absolute left-0 mt-1.5 w-44 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-30">
+        <button id="openNotebookBtn" type="button" class="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition">
+          ノート一覧
+        </button>
         <button id="openShareBtn" type="button" class="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 flex items-center justify-between transition">
           <span>アップロード</span>
           <span id="shareMenuBadge" class="hidden w-2 h-2 rounded-full bg-emerald-500"></span>
@@ -74,9 +77,6 @@
         先行研究を検索
       </button>
     </div>
-
-    <!-- 現在開いているノート名 -->
-    <button id="activeNotebookLabel" type="button" class="hidden sm:inline ml-auto text-xs font-medium text-slate-400 hover:text-indigo-600 truncate max-w-[180px] pl-2 transition cursor-pointer" title="ノート一覧を開く"></button>
   </nav>
 
   <!-- チャット表示エリア -->
@@ -436,7 +436,6 @@
     const extractConceptsBtn = document.getElementById('extractConceptsBtn');
     const createMindmapBtn = document.getElementById('createMindmapBtn');
     const searchLiteratureBtn = document.getElementById('searchLiteratureBtn');
-    const activeNotebookLabel = document.getElementById('activeNotebookLabel');
     const shareModal = document.getElementById('shareModal');
     const settingsModal = document.getElementById('settingsModal');
     const resetModal = document.getElementById('resetModal');
@@ -835,8 +834,7 @@
     }
 
     function updateActiveNotebookLabel() {
-      const nb = getActiveNotebook();
-      activeNotebookLabel.textContent = nb ? nb.title : '';
+      // タブ右側のノート名は削除済み
     }
 
     function openNotebookModal() {
@@ -858,7 +856,8 @@
       notebookModal.classList.add('flex');
     }
 
-    activeNotebookLabel.addEventListener('click', () => {
+    document.getElementById('openNotebookBtn').addEventListener('click', () => {
+      closeMoreMenu();
       openNotebookModal();
     });
 

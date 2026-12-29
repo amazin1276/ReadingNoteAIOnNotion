@@ -245,10 +245,24 @@
           <button id="exportBackupBtn" type="button" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-100 transition">
             保存(Export)
           </button>
+          <button id="copyBackupBtn" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold hover:bg-emerald-100 transition" title="Notion内でダウンロードできない場合にJSONをコピー">
+            JSONコピー
+          </button>
           <label for="importBackupInput" class="px-3 py-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-semibold hover:bg-indigo-100 transition cursor-pointer">
             復元(Import)
           </label>
           <input id="importBackupInput" type="file" accept=".json,application/json" class="hidden" />
+        </div>
+      </div>
+      <!-- Notion上でファイル保存がブロックされた場合の手動コピー／貼り付けエリア -->
+      <div id="backupTextAreaWrap" class="hidden px-4 py-3 border-t border-slate-200 bg-white space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold text-slate-700">バックアップ用JSON（Notion用コピー／復元）</span>
+          <button id="closeBackupTextBtn" type="button" class="text-[11px] text-slate-400 hover:text-slate-600">閉じる</button>
+        </div>
+        <textarea id="backupJsonTextarea" rows="4" class="w-full rounded-lg border border-slate-300 p-2 text-[10px] font-mono bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="ここにバックアップJSONが表示されます。復元したいJSONを貼り付けて下のボタンを押すこともできます。"></textarea>
+        <div class="flex justify-end gap-2">
+          <button id="applyBackupJsonBtn" type="button" class="px-3 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-semibold hover:bg-indigo-700 transition">このJSONから復元</button>
         </div>
       </div>
     </div>
@@ -1555,16 +1569,21 @@
     });
 
     // 全データのバックアップ保存（JSONエクスポート）
+    function getBackupJsonString() {
+      syncActiveNotebook();
+      const backupData = {
+        version: 1,
+        exportedAt: getNowTimestamp(),
+        activeNotebookId: state.activeNotebookId,
+        notebooks: state.notebooks
+      };
+      return JSON.stringify(backupData, null, 2);
+    }
+
     document.getElementById('exportBackupBtn').addEventListener('click', () => {
       try {
-        syncActiveNotebook();
-        const backupData = {
-          version: 1,
-          exportedAt: getNowTimestamp(),
-          activeNotebookId: state.activeNotebookId,
-          notebooks: state.notebooks
-        };
-        const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
+        const jsonStr = getBackupJsonString();
+        const blob = new Blob([jsonStr], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -1574,10 +1593,73 @@
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
-        showToast('全ノートのバックアップを保存しました');
+        // Notion上でダウンロードがブロックされる場合に備えてテキストエリアにも表示
+        const wrap = document.getElementById('backupTextAreaWrap');
+        const ta = document.getElementById('backupJsonTextarea');
+        ta.value = jsonStr;
+        wrap.classList.remove('hidden');
+        showToast('保存を実行しました（DLされない場合は「JSONコピー」をお使いください）');
       } catch (e) {
         console.error('エクスポート失敗:', e);
         showToast('バックアップの保存に失敗しました');
+      }
+    });
+
+    // Notion埋め込み用：バックアップJSONをクリップボードにコピー
+    document.getElementById('copyBackupBtn').addEventListener('click', () => {
+      try {
+        const jsonStr = getBackupJsonString();
+        const wrap = document.getElementById('backupTextAreaWrap');
+        const ta = document.getElementById('backupJsonTextarea');
+        ta.value = jsonStr;
+        wrap.classList.remove('hidden');
+        fallbackCopyText(jsonStr, 'バックアップJSONをコピーしました！メモ等に保存してください');
+      } catch (e) {
+        console.error('コピー失敗:', e);
+        showToast('JSONの生成に失敗しました');
+      }
+    });
+
+    document.getElementById('closeBackupTextBtn').addEventListener('click', () => {
+      document.getElementById('backupTextAreaWrap').classList.add('hidden');
+    });
+
+    function restoreFromBackupJson(text) {
+      const data = JSON.parse(text);
+      if (!Array.isArray(data.notebooks) || data.notebooks.length === 0) {
+        throw new Error('有効なバックアップファイルではありません');
+      }
+      state.notebooks = data.notebooks;
+      if (state.urlLockedNotebook) {
+        const locked = state.notebooks.find(n => n.id === state.urlLockedNotebook || n.title === state.urlLockedNotebook);
+        state.activeNotebookId = locked ? locked.id : state.notebooks[0].id;
+      } else if (data.activeNotebookId && state.notebooks.some(n => n.id === data.activeNotebookId)) {
+        state.activeNotebookId = data.activeNotebookId;
+      } else {
+        state.activeNotebookId = state.notebooks[0].id;
+      }
+      loadActiveNotebookIntoState();
+      saveNotebooks();
+      updateShareBadge();
+      updateModeUI();
+      updateActiveNotebookLabel();
+      currentMindmapData = null;
+      renderAllMessages();
+      renderNotebookList();
+      showToast(`${state.notebooks.length}件のノートを復元しました`);
+    }
+
+    document.getElementById('applyBackupJsonBtn').addEventListener('click', () => {
+      const text = document.getElementById('backupJsonTextarea').value.trim();
+      if (!text) {
+        showToast('復元するJSONを貼り付けてください');
+        return;
+      }
+      try {
+        restoreFromBackupJson(text);
+        document.getElementById('backupTextAreaWrap').classList.add('hidden');
+      } catch (err) {
+        showToast(`復元に失敗しました：${err.message}`);
       }
     });
 
@@ -1587,32 +1669,7 @@
       if (!file) return;
       try {
         const text = await file.text();
-        const data = JSON.parse(text);
-        if (!Array.isArray(data.notebooks) || data.notebooks.length === 0) {
-          throw new Error('有効なバックアップファイルではありません');
-        }
-        state.notebooks = data.notebooks;
-        if (state.urlLockedNotebook) {
-          const locked = state.notebooks.find(n => n.id === state.urlLockedNotebook || n.title === state.urlLockedNotebook);
-          if (locked) {
-            state.activeNotebookId = locked.id;
-          } else {
-            state.activeNotebookId = state.notebooks[0].id;
-          }
-        } else if (data.activeNotebookId && state.notebooks.some(n => n.id === data.activeNotebookId)) {
-          state.activeNotebookId = data.activeNotebookId;
-        } else {
-          state.activeNotebookId = state.notebooks[0].id;
-        }
-        loadActiveNotebookIntoState();
-        saveNotebooks();
-        updateShareBadge();
-        updateModeUI();
-        updateActiveNotebookLabel();
-        currentMindmapData = null;
-        renderAllMessages();
-        renderNotebookList();
-        showToast(`${state.notebooks.length}件のノートを復元しました`);
+        restoreFromBackupJson(text);
       } catch (err) {
         console.error('インポート失敗:', err);
         showToast(`復元に失敗しました：${err.message}`);
